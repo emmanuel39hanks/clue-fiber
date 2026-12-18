@@ -1,92 +1,197 @@
 # Clue
 
-**Every sale, split to every owner in seconds.**
+**Pay every owner, every sale.** Clue splits each payment a business takes between its co-owners and pays them over Fiber Network in under a second. The split is a cell on CKB that every owner can check.
 
-Clue pays a business's co-owners their share of each sale the moment it happens. The customer pays one Fiber invoice; the business's own Fiber node then pays every owner their cut over Fiber Network, using an ownership split that is recorded on CKB where every owner can check it.
+![Clue console: the demo café's dashboard](docs/images/dashboard.png)
 
-- Live app (CKB testnet): https://www.useclue.com
-- API: https://clue-backend-production-8b1b956c.up.railway.app/api/health
+|  |  |
+|---|---|
+| **Live app** | https://www.useclue.com (CKB testnet) |
+| **Try it without a wallet** | https://www.useclue.com/app/b/demo |
+| **API health** | https://clue-backend-production-8b1b956c.up.railway.app/api/health |
+| **Built for** | Fiber Network "Show Me the Use Case" product hackathon |
+| **Network** | Fiber v0.10.1 and CKB **testnet**. No real money moves. |
 
-Built for the Fiber Network "Show Me the Use Case" product hackathon.
+## In 30 seconds
 
-## The problem
+- **Problem.** Cafés run by friends, bands, creator teams and shops with partners take money all day but pay their owners once a month from a spreadsheet. Paying per sale by bank transfer or on-chain costs too much or arrives too late.
+- **Product.** A business connects a CKB wallet, adds its owners and their shares, and takes payments. Each paid sale is split and sent to every owner at once.
+- **Why Fiber.** A share of a coffee only works as an instant, near-zero-fee payment. Fiber's payment channels make that practical.
+- **Why CKB.** The agreed split lives on chain as a Type ID cell. Only the business's wallet can change it, every owner can read it, and every past version stays in the chain's history.
+- **Proof it works.** The hosted app takes real Fiber testnet payments today. On testnet, from "customer paid" to "last owner paid" takes about 0.2 to 0.5 seconds (see [Measured results](#measured-results)).
 
-Businesses with more than one owner — cafés run by friends, bands, creator collectives, small online shops with a few partners — take money all day but pay their owners rarely: once a month, from a spreadsheet, after someone does the maths. Owners wait weeks for money that was earned today, and trust wears thin when the numbers are late or unclear.
+## For judges: where to look
 
-Paying each owner per sale is not practical on the usual rails. A bank transfer per sale costs too much and arrives days later. An on-chain payment per sale costs a network fee and a block wait for every share, which is more than a share of a coffee is worth.
+| Criterion | Where it is addressed |
+|---|---|
+| Functional completeness | The full loop works on the hosted app: wallet sign-in → create business → publish split on CKB → sale → Fiber payment → owners paid. See [What is real](#what-is-real-and-what-is-a-stand-in) and [Verification](#verification). |
+| User flow and experience | Console in [Screenshots](#screenshots); onboarding in three steps; every empty, loading and error state has plain wording. |
+| Relevance to Fiber and CKB | Fiber: invoices, keysend to each owner, channels per owner. CKB: the split is a Type ID cell, signed by the user's own wallet. [Why Fiber and CKB](#why-fiber-and-ckb). |
+| Technical soundness | Payment-safety rules (never pay twice, uncertain sends held for a human), signature-verified sign-in, forged-split protection. [docs/design.md](docs/design.md). 25 automated tests. |
+| User friendliness | One-click public demo, wallet pop-up sign-in (JoyID works with a passkey), plain-language status for every payment. |
+| Market viability | [Product](#product-market-and-business-model) section below. |
+| Documentation quality | This README, [docs/design.md](docs/design.md), [engine/README.md](engine/README.md), [web/README.md](web/README.md). |
+| Practical usefulness | Replaces month-end spreadsheet payouts for any multi-owner business that takes frequent payments. |
+| Potential for further development | [Roadmap](#roadmap): Lightning in and out, stablecoin splits, owner co-signing, businesses running their own node. |
 
-## What Clue does
+## How it works
 
-1. **Sign in with your wallet.** Connect a CKB wallet (JoyID, MetaMask, UniSat and others, through CCC) and sign a one-time message.
-2. **Set up the business.** Name it and add its owners: name, CKB address, share, and their Fiber node key if they have one. Your wallet publishes the split on CKB as a cell only your wallet can change.
-3. **Take payments.** Each sale is a Fiber invoice. As soon as it is paid, every owner with a Fiber node is paid their share by keysend; on testnet this completes in well under a second. Shares for owners without a node yet are held and sent once they add one.
-4. **Check.** Every sale records which version of the split it was paid with. Changing the split publishes a new version from your wallet, and it applies from the next sale.
+```mermaid
+sequenceDiagram
+    autonumber
+    participant W as Business wallet (CKB)
+    participant C as CKB testnet
+    participant A as Clue API and engine
+    participant N as Fiber node
+    participant P as Customer
+    participant O as Owners
 
-Each owner has a live view of their incoming shares. The business sees every sale, every share and its status, and anything that needs attention.
+    W->>A: Sign in (signed one-time message)
+    W->>C: Publish split as a Type ID cell
+    C-->>A: Engine reads the committed cell
+    A->>N: New sale: create Fiber invoice
+    P->>N: Pays the invoice over Fiber
+    A->>N: Sees it paid, splits it by the CKB cell
+    N->>O: One Fiber payment per owner (keysend)
+    A-->>W: Live status: paid / held / needs attention
+```
 
-## Why Fiber and CKB
+1. **Sign in.** The server issues a one-time message; the wallet signs it; the server verifies the signature and issues a 24-hour session for that wallet.
+2. **Set up.** The user names the business and adds owners (name, share, CKB address, optional Fiber node key). The wallet builds and signs the transaction that creates the split cell.
+3. **Take payments.** Each sale is a Fiber invoice with a QR code. When it is paid, the engine splits the amount by the shares (rounding remainders go to the largest owner, so shares always add up) and sends each owner their share.
+4. **Owners without a Fiber node yet** have their share **held** on the business node and sent automatically once their node key is added in the next split version.
+5. **Changing the split** publishes the next version from the wallet. Each sale records the version it was paid with.
 
-- **Fiber** makes many tiny payments practical: each share is an off-chain payment over an open channel, settled in milliseconds for a near-zero fee. Splitting every sale is only worth doing when a payment costs almost nothing.
-- **CKB** holds the agreement. The ownership table is a cell that anyone can read; replacing it consumes the old cell, so the chain keeps the full history of who owned what, and when.
+## Screenshots
 
-## What is real and what is a demo stand-in
+| | |
+|---|---|
+| ![Landing](docs/images/landing.png) **Landing page** | ![Dashboard](docs/images/dashboard.png) **Dashboard** |
+| ![Sales](docs/images/sales.png) **Sales**: create an invoice, watch each owner paid | ![Split](docs/images/split.png) **Split**: the cell on CKB and the editor |
+| ![Owners](docs/images/owners.png) **Owners** | ![Activity](docs/images/activity.png) **Activity**: every payout as it settles |
+| ![Connect](docs/images/connect.png) **Connect a wallet or open the demo** | ![Onboarding](docs/images/onboarding.png) **Create a business** (3 steps) |
 
-Everything below runs on **CKB testnet and Fiber testnet** with testnet CKB (no real money).
+## What is real and what is a stand-in
+
+Everything runs on **CKB testnet and Fiber testnet** with testnet CKB.
 
 | Part | Status |
 |---|---|
-| Wallet sign-in (CCC: JoyID, MetaMask, UniSat and more), verified signatures | Real |
-| Businesses and owners you create, each split published from your own wallet as a CKB cell | Real, on CKB testnet |
-| Fiber payments (invoice, payment, keysend to each owner) | Real, on Fiber testnet (fnn v0.10.1) |
-| Held shares for owners without a Fiber node, released when they add one | Real |
-| The Fiber node that takes your business's payments | Run by Clue during the testnet beta (one node for all businesses); a business running its own node is on the roadmap |
-| Retries, failed and unknown payment states | Real, see [docs/design.md](docs/design.md) |
-| Test customer | **Testing aid**: a Fiber node we run pays an invoice when you press "Pay as test customer". Any Fiber wallet can pay the invoice instead. |
-| Demo business "Corner Café" | **Public demo**: its three owners are Fiber nodes we run, so anyone can try a full split without a wallet |
-| Keeping the demo funded | **Demo upkeep**: every few minutes, test money is moved from the owner nodes back to the demo customer so the public demo never runs dry. Real owners keep what they are paid. |
-| Paying in and cashing out through Bitcoin Lightning | **Not built yet** (roadmap). Planned via Fiber's Cross-Chain Hub. |
+| Wallet sign-in with CCC (JoyID, MetaMask, UniSat and more), signature verified server-side | Real |
+| Businesses and owners created by users; the split published from the user's own wallet as a CKB cell | Real, on CKB testnet |
+| Fiber payments: invoice, payment, one keysend per owner | Real, on Fiber testnet (fnn v0.10.1) |
+| Payment states, retries, held shares, never-pay-twice rules | Real, covered by tests |
+| The Fiber node that takes every business's payments | Run by Clue during the beta (one shared node). A business running its own node is on the roadmap. |
+| "Pay as test customer" button | **Testing aid.** A Fiber node we run pays the invoice. Any Fiber wallet can pay it instead. |
+| Demo business "Corner Café" | **Public demo.** Its three owners are Fiber nodes we run, so anyone can try a full split without a wallet. |
+| Funding the demo | **Demo upkeep.** A script moves test funds from the demo owners back to the test customer so the demo never runs dry. |
+| Bitcoin Lightning in and out | **Not built** (roadmap). |
+| Real money, fiat on and off ramps, stablecoins | **Not built** (roadmap). |
 
-## Try it
+## Why Fiber and CKB
 
-**Without a wallet:** open https://www.useclue.com/app and choose **Explore the demo business**. Create a sale (up to 20 testnet CKB), press **Pay as test customer**, and watch each owner's share settle. Open an owner to see their live view, and **Split** to see the cell on the CKB testnet explorer.
+- **Fiber** turns each owner's share into a payment over an open channel: instant, near-zero fee, repeatable thousands of times a day. On-chain, every share would cost a fee and a block wait. By bank transfer, each would cost more than the share.
+- **CKB** holds the agreement. The split is a cell with a **Type ID** type script: only one live cell exists per business, only the creating wallet can replace it, and replacing it keeps the full history. The engine pins the type ID, so a forged look-alike cell is ignored. This was tested on testnet: a planted "version 999" cell that paid everything to an attacker was ignored.
 
-**With your own wallet:** connect a CKB testnet wallet (JoyID works in the browser with a passkey), get some testnet CKB from https://faucet.nervos.org (about 300 CKB covers the split cell), create a business, add its owners and publish the split. Then take a sale and pay it.
+## Product, market and business model
+
+- **Who.** Businesses with two or more owners that take frequent payments: cafés and restaurants, bands and venues, creator teams, shops with partners. Not single-owner businesses, and not large companies with payroll.
+- **Today.** Spreadsheets and monthly bank transfers. Card processors can split payouts on marketplaces, but on a schedule, and they need a platform account. On-chain splitter contracts cost a fee and a claim per payout.
+- **Revenue.** A small fee per split or a flat monthly fee per business (to be tested; no pricing is live). Channel liquidity is the main cost.
+- **Go to market.** Start with small hospitality and creator businesses that already use QR payments; onboarding is "connect a wallet, add your owners".
+- **Risks.** Revenue sharing can count as profit distribution, and tax and partnership rules vary by country. In this beta, customer payments land on a Fiber node that Clue runs and are forwarded to the owners within a second. Holding funds, even briefly, could count as money transmission in some countries, which is why running your own node is on the roadmap and why production use would need regulatory review in each market.
+
+## Measured results
+
+From our testnet runs (not a benchmark):
+
+| What | Result |
+|---|---|
+| Local nodes: customer pays → all three owners paid | 0.26 s |
+| Hosted demo, median over recent sales: invoice paid → last owner paid | 0.44 s (latest sale 0.19 s) |
+| Hosted end to end, from an outside client including polling over the internet | 1.8 s |
+| Through the UI: click "Pay as test customer" → every owner shown as paid | about 2.3 s |
+
+## Verification
+
+- **25 automated tests** (`cd engine && npm test`): split maths, payment states and recovery, wallet sign-in with real CCC signatures, business ownership and access, rate limits, registry encoding.
+- **Hosted end-to-end run with a fresh wallet key** (the same registry code the browser uses): sign in → create a business → publish the split cell from the wallet → committed on CKB → sale of 10 CKB → the owner with a Fiber node was paid 6 CKB, and the owner without one had 4 CKB **held**.
+- **Forged-split attack tested** on CKB testnet and ignored.
+- **Not covered by automation:** the wallet pop-ups themselves (JoyID, MetaMask). Those need a person; the flow behind them is covered by the run above.
 
 ## Repository layout
 
-| Path | What |
-|---|---|
-| `engine/` | The split engine and its HTTP API (Node 26, TypeScript run natively, SQLite). Also the hosted demo container. See [engine/README.md](engine/README.md). |
-| `web/` | The landing page and the app (Next.js). See [web/README.md](web/README.md). |
-| `docs/design.md` | Payment states, the never-pay-twice rules, the CKB registry format, and the demo network. |
+```
+clue/
+├── README.md                 You are here
+├── docs/
+│   ├── design.md             Payment states, safety rules, registry format, demo network
+│   └── images/               Screenshots used above
+├── engine/                   Backend: split engine and API (Node 26, TypeScript run natively)
+│   ├── src/
+│   │   ├── main.ts           Wiring and startup
+│   │   ├── server.ts         HTTP API (sign-in, businesses, sales, live events)
+│   │   ├── engine.ts         Watches the Fiber node, splits paid sales, pays owners
+│   │   ├── split.ts          Pure split maths and validation
+│   │   ├── store.ts          SQLite: businesses, sales, shares, split versions
+│   │   ├── fiber.ts          Fiber JSON-RPC client
+│   │   ├── ckb.ts            Split cell on CKB: read, create, replace
+│   │   ├── auth.ts           Wallet sign-in challenges, signatures, sessions
+│   │   ├── ratelimit.ts      Rate limits
+│   │   └── amount.ts         CKB amount parsing and formatting
+│   ├── test/                 25 tests (node:test)
+│   ├── scripts/              demo-network.ts (hosted demo setup), publish-ownership.ts (operator tool)
+│   ├── deploy/start.sh       Container entrypoint: five Fiber nodes plus the engine
+│   └── Dockerfile            Checksum-verified fnn v0.10.1 and the engine
+└── web/                      Frontend (Next.js)
+    ├── app/
+    │   ├── page.tsx          Landing page
+    │   └── app/              Console: /app, /app/new, /app/b/[businessId]/{sales,owners,split,activity}
+    ├── components/           Landing components and components/app/ (console UI)
+    └── lib/                  engine.ts (API client), registry.ts (builds the CKB split transactions), derive.ts, format.ts
+```
+
+Each folder has its own README with details: [engine/README.md](engine/README.md), [web/README.md](web/README.md).
 
 ## Run it locally
 
-You need Node 26+ and Fiber nodes (fnn v0.10.1) on CKB testnet: a business node, one node per owner, and optionally a customer node. The quickest route is the hosted demo container (`engine/Dockerfile`), which starts five nodes, funds them from the testnet faucet, opens the channels and publishes the split on its own.
+You need Node 26 or later.
 
 ```sh
-# engine
-cd engine
-npm ci
-npm test
-ADMIN_KEY_FILE=/path/to/registry.key DEMO_CUSTOMER_RPC=http://127.0.0.1:8227 npm start   # API on :8787
+# Backend: tests
+cd engine && npm ci && npm test
 
-# web
-cd ../web
-npm ci
-NEXT_PUBLIC_ENGINE_URL=http://127.0.0.1:8787 npm run dev   # http://localhost:3000
+# Frontend
+cd ../web && npm ci
+NEXT_PUBLIC_ENGINE_URL=https://clue-backend-production-8b1b956c.up.railway.app npm run dev   # http://localhost:3000
 ```
+
+To run your own backend you need Fiber nodes (fnn v0.10.1) on testnet. The simplest route is the container in `engine/`, which starts five nodes, funds them from the testnet faucet, opens the channels and publishes the demo split by itself. See [engine/README.md](engine/README.md).
+
+## Deployment
+
+| Part | Where |
+|---|---|
+| Frontend | Vercel, served at www.useclue.com |
+| Backend (engine, API, Fiber nodes) | Railway, one container with a persistent volume |
+| Keys | Generated on first boot inside the volume and never printed or committed |
+
+## Security notes
+
+- Sign-in uses a one-time message and a verified signature; sessions are signed with a server secret.
+- Only the wallet that created a business can take its sales, retry its shares or publish its split.
+- The split cell is protected by a Type ID type script and pinned by the engine, so look-alike cells are ignored.
+- A payment that may or may not have been sent (for example a dropped connection mid-request) is never retried automatically. It is held for a person to check, so nobody is paid twice.
+- Every POST must be JSON, so plain cross-site form posts are refused. Public endpoints are rate limited, and sales are capped on testnet.
 
 ## Roadmap
 
-- **Lightning in and out.** Customers pay from any Lightning wallet and owners cash out to theirs, through Fiber's Cross-Chain Hub (CCH), which swaps Lightning payments for wrapped BTC on Fiber.
-- **Stablecoin splits.** Split in a USD stablecoin channel (for example USDI on mainnet) so owners' balances don't move with the CKB price. The engine already works in base units; channels and invoices need the UDT type script.
-- **Owner-controlled changes.** Require the owners' signatures (CKB multisig) to change the split, instead of one admin key.
-- **Owners' own wallets.** Owners receive with a Fiber wallet they control, rather than a node we run.
+1. **Lightning in and out** through Fiber's Cross-Chain Hub: customers pay from any Lightning wallet; owners cash out to theirs.
+2. **Stablecoin splits** so owners' balances do not move with the CKB price.
+3. **Owner co-signing** (CKB multisig) to change a split, instead of one wallet.
+4. **Businesses run their own Fiber node**, so Clue never sits in the payment path.
+5. **Owners' own Fiber wallets** in place of nodes we run for the demo.
 
-## Tests
+## License
 
-```sh
-cd engine && npm test     # split maths, engine states and recovery, registry encoding, rate limits
-cd web && npm run lint && npm run build
-```
+The source is shared with the hackathon judges. No open-source license has been chosen yet.
