@@ -1,14 +1,15 @@
 // Starts the split engine and its API. Configuration comes from environment variables (see README).
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { ccc } from '@ckb-ccc/core';
 import { parseCkb } from './amount.ts';
+import { Auth } from './auth.ts';
 import { CkbOwnership, CkbRegistry, loadSigner, testnetClient } from './ckb.ts';
 import { Engine, type OwnershipSource } from './engine.ts';
 import { FiberNode } from './fiber.ts';
-import { FileOwnership } from './ownership.ts';
-import { startServer, type RegistryAccess } from './server.ts';
-import { Store } from './store.ts';
+import { startServer } from './server.ts';
+import { Store, type BusinessRow } from './store.ts';
 
 const env = (k: string, d?: string) => {
   const v = process.env[k] ?? d;
@@ -18,57 +19,80 @@ const env = (k: string, d?: string) => {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const dbPath = env('CLUE_DB', './data/clue.db');
-mkdirSync(dirname(dbPath), { recursive: true });
+const dataDir = dirname(dbPath);
+mkdirSync(dataDir, { recursive: true });
 const store = new Store(dbPath);
-const business = new FiberNode(env('BUSINESS_RPC', 'http://127.0.0.1:8237'));
+const node = new FiberNode(env('FIBER_RPC', process.env.BUSINESS_RPC ?? 'http://127.0.0.1:8237'));
 
-// The business node may still be starting (in the hosted container they start together).
-let businessPubkey = '';
-for (let i = 0; !businessPubkey; i++) {
+// The node may still be starting (in the hosted container they start together).
+for (let i = 0; ; i++) {
   try {
-    businessPubkey = await business.pubkey();
+    await node.pubkey();
+    break;
   } catch (e) {
-    if (i % 15 === 0) console.log(`[engine] waiting for the business node: ${(e as Error).message}`);
+    if (i % 15 === 0) console.log(`[engine] waiting for the Fiber node: ${(e as Error).message}`);
     await sleep(2000);
   }
 }
 
-// OWNERSHIP_SOURCE=ckb (default) reads the registry cell on CKB; =file reads OWNERSHIP_FILE for local development.
-let ownership: OwnershipSource;
-let registry: RegistryAccess | undefined;
-if (env('OWNERSHIP_SOURCE', 'ckb') === 'file') {
-  ownership = new FileOwnership(env('OWNERSHIP_FILE', './ownership.json'));
-} else {
-  // Reads use their own client: the signing client caches its own unconfirmed transactions,
-  // and the engine must only ever see committed tables.
-  const reader = testnetClient(process.env.CKB_RPC);
-  const writer = testnetClient(process.env.CKB_RPC);
-  const keyFile = process.env.ADMIN_KEY_FILE;
-  const signer = keyFile ? await loadSigner(writer, keyFile) : undefined;
-  const address = process.env.REGISTRY_ADDRESS ?? (signer ? await signer.getRecommendedAddress() : undefined);
-  if (!address) throw new Error('set REGISTRY_ADDRESS (or ADMIN_KEY_FILE) to read the ownership table from CKB');
-  const adminLock = (await ccc.Address.fromString(address, reader)).script;
-  // The registry's type ID is pinned by REGISTRY_TYPE_ARGS, or read from a file the demo setup writes.
-  const typeArgsFile = env('REGISTRY_TYPE_ARGS_FILE', join(dirname(dbPath), 'registry-type-args'));
-  const resolveTypeArgs = () => process.env.REGISTRY_TYPE_ARGS || (existsSync(typeArgsFile) ? readFileSync(typeArgsFile, 'utf8').trim() : '');
-  const source = new CkbOwnership(async () => {
-    const args = resolveTypeArgs();
-    return args ? new CkbRegistry(reader, args, adminLock, businessPubkey) : null;
-  });
-  ownership = source;
-  registry = {
-    current: () => source.current(),
-    publish: signer
-      ? async (table) => {
-          const args = resolveTypeArgs();
-          if (!args) throw new Error('no ownership registry is configured yet');
-          return new CkbRegistry(writer, args, adminLock, businessPubkey).publish(signer, table);
-        }
-      : undefined,
-  };
+// Session tokens are signed with a secret kept in the data directory, so sign-ins survive restarts.
+const secretFile = join(dataDir, 'session-secret');
+if (!process.env.SESSION_SECRET && !existsSync(secretFile)) writeFileSync(secretFile, randomBytes(32).toString('hex'), { mode: 0o600 });
+const auth = new Auth(process.env.SESSION_SECRET ?? readFileSync(secretFile, 'utf8').trim());
+
+// Registries are read with their own CKB client, so the engine never sees unconfirmed transactions.
+const reader = testnetClient(process.env.CKB_RPC);
+const registries = new Map<string, CkbRegistry>();
+async function registryFor(b: BusinessRow): Promise<CkbRegistry | null> {
+  if (!b.registry_type_args) return null;
+  const key = `${b.id}:${b.registry_type_args}`;
+  let reg = registries.get(key);
+  if (!reg) {
+    const adminLock = (await ccc.Address.fromString(b.admin_address, reader)).script;
+    reg = new CkbRegistry(reader, b.registry_type_args, adminLock, b.id);
+    registries.set(key, reg);
+  }
+  return reg;
+}
+const sources = new Map<string, OwnershipSource>();
+function sourceFor(b: BusinessRow): OwnershipSource | null {
+  if (!b.registry_type_args) return null;
+  const key = `${b.id}:${b.registry_type_args}`;
+  let src = sources.get(key);
+  if (!src) {
+    let inner: CkbOwnership | null = null;
+    src = {
+      describe: () => inner?.describe() ?? 'ckb:not-read',
+      load: async () => {
+        inner ??= new CkbOwnership((await registryFor(b))!);
+        return inner.load();
+      },
+    };
+    sources.set(key, src);
+  }
+  return src;
 }
 
-const engine = new Engine(store, business, ownership);
+// The public demo business, run by the operator: created on first start, its registry linked once the
+// demo setup has published it.
+const demoKeyFile = process.env.DEMO_ADMIN_KEY_FILE;
+const demoTypeArgsFile = process.env.DEMO_TYPE_ARGS_FILE;
+async function ensureDemoBusiness() {
+  if (!demoKeyFile || !demoTypeArgsFile) return;
+  if (!store.business('demo')) {
+    const signer = await loadSigner(reader, demoKeyFile);
+    store.createBusiness({ id: 'demo', name: env('DEMO_BUSINESS_NAME', 'Corner Café'), adminAddress: await signer.getRecommendedAddress(), adminIdentity: 'operator', isPublic: true, now: Date.now() });
+  }
+  const demo = store.business('demo')!;
+  if (!demo.registry_type_args && existsSync(demoTypeArgsFile)) {
+    const [typeArgs, txHash] = readFileSync(demoTypeArgsFile, 'utf8').trim().split(/\s+/);
+    store.setRegistry('demo', typeArgs, txHash ?? '');
+  }
+}
+await ensureDemoBusiness();
+setInterval(() => void ensureDemoBusiness().catch((e) => console.error(`[engine] demo business: ${e.message}`)), 30_000);
+
+const engine = new Engine(store, node, sourceFor);
 let lastLogged = '';
 engine.on('error_state', (msg: string) => {
   if (msg === lastLogged) return; // the same error repeats every poll; log it once
@@ -87,12 +111,12 @@ const server = startServer(engine, {
   allowedOrigins: env('ALLOWED_ORIGINS', 'http://localhost:3000,http://localhost:3010').split(',').map((s) => s.trim()),
   maxSale: parseCkb(env('MAX_SALE_CKB', '100')),
   trustProxy: env('TRUST_PROXY', 'false') === 'true',
+  auth,
   adminToken: process.env.ADMIN_TOKEN || undefined,
   demoCustomer: demoCustomerUrl ? new FiberNode(demoCustomerUrl) : undefined,
-  registry,
+  registryFor,
 });
 console.log(`[api] listening on ${host}:${port}`);
-if (!process.env.ADMIN_TOKEN) console.log('[api] ADMIN_TOKEN is not set: publishing a split and retrying shares are disabled');
 
 // Finish the current poll before exiting, so a deploy does not leave sends half-recorded.
 let stopping = false;

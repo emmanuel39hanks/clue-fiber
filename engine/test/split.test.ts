@@ -40,7 +40,7 @@ test('rejects tables that do not add up to 100%', () => {
 test('rejects duplicate owners and bad keys', () => {
   const t = table([5000, 5000]);
   t.owners[1].pubkey = t.owners[0].pubkey;
-  assert.match(validateTable(t).join(), /duplicate node key/);
+  assert.match(validateTable(t).join(), /duplicate Fiber node key/);
   t.owners[1].pubkey = 'nope';
   assert.match(validateTable(t).join(), /compressed public key/);
 });
@@ -60,7 +60,7 @@ test('registry records round-trip and reject foreign or invalid data', async () 
   const { encodeRecord, decodeRecord } = await import('../src/ckb.ts');
   const t = table([6000, 4000]);
   const r = { ...t, business: key(9) };
-  assert.deepEqual(decodeRecord(encodeRecord(r)), r);
+  assert.deepEqual(decodeRecord(encodeRecord(r)), { ...r, owners: r.owners.map((o) => ({ ...o, address: null })) });
   assert.equal(decodeRecord('not json'), null);
   assert.equal(decodeRecord(JSON.stringify({ app: 'other', schema: 1, business: key(9), version: 1, owners: t.owners })), null);
   assert.equal(decodeRecord(encodeRecord({ ...table([6000, 3000]), business: key(9) })), null, 'shares must add up to 100%');

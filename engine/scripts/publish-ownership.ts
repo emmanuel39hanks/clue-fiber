@@ -2,11 +2,10 @@
 //
 //   node scripts/publish-ownership.ts <table.json>
 //
-// env: ADMIN_KEY_FILE (private key file, never printed), BUSINESS_RPC, CKB_RPC (optional),
+// env: ADMIN_KEY_FILE (private key file, never printed), BUSINESS_ID, CKB_RPC (optional),
 //      REGISTRY_TYPE_ARGS (omit to create a new registry; the new type ID args are printed)
 import { readFile } from 'node:fs/promises';
 import { CkbRegistry, loadSigner, testnetClient, waitCommitted } from '../src/ckb.ts';
-import { FiberNode } from '../src/fiber.ts';
 import type { OwnershipTable } from '../src/split.ts';
 
 const file = process.argv[2];
@@ -16,7 +15,8 @@ if (!file || !keyFile) throw new Error('usage: ADMIN_KEY_FILE=<key file> node sc
 const table = JSON.parse(await readFile(file, 'utf8')) as OwnershipTable;
 const client = testnetClient(process.env.CKB_RPC);
 const signer = await loadSigner(client, keyFile);
-const business = await new FiberNode(process.env.BUSINESS_RPC ?? 'http://127.0.0.1:8237').pubkey();
+const business = process.env.BUSINESS_ID;
+if (!business) throw new Error('set BUSINESS_ID to the business the split belongs to');
 console.log(`admin address: ${await signer.getRecommendedAddress()}`);
 
 let txHash: string;

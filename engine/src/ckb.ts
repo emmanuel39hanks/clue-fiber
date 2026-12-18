@@ -1,10 +1,11 @@
 // The ownership table recorded as a cell on CKB, so every owner can check it on chain.
 //
-// The registry is a single cell with a Type ID type script, locked by the business's admin key. Its data
-// is UTF-8 JSON:
-//   {"app":"clue","schema":1,"business":"<fiber node pubkey>","version":N,"owners":[...]}
+// Each business's registry is a single cell with a Type ID type script, locked by the wallet of the person
+// who created the business. Its data is UTF-8 JSON:
+//   {"app":"clue","schema":1,"business":"<business id>","version":N,
+//    "owners":[{"id","name","pubkey"|null,"address"|null,"bps"}]}
 // The Type ID script lets exactly one live cell carry a given type ID, and a new one can only be created
-// by consuming the current one, which needs the admin key's signature. Readers pin the type ID, so cells
+// by consuming the current one, which needs the admin wallet's signature. Readers pin the type ID, so cells
 // that anyone else creates (even under the admin lock) are ignored. Each update keeps the type ID and
 // raises the version; the chain keeps the full history.
 import { readFile } from 'node:fs/promises';
@@ -31,7 +32,8 @@ export function decodeRecord(data: string): RegistryRecord | null {
   }
   const o = v as Partial<RegistryRecord & { app: string; schema: number }>;
   if (o.app !== APP || o.schema !== SCHEMA || typeof o.business !== 'string' || typeof o.version !== 'number' || !Array.isArray(o.owners)) return null;
-  const table = { version: o.version, owners: o.owners };
+  const owners = o.owners.map((x) => ({ id: x.id, name: x.name, pubkey: x.pubkey ?? null, address: x.address ?? null, bps: x.bps }));
+  const table = { version: o.version, owners };
   if (validateTable(table).length) return null;
   return { ...table, business: o.business };
 }
@@ -56,13 +58,14 @@ export class CkbRegistry {
   readonly client: ccc.Client;
   readonly typeArgs: string;
   readonly adminLock: ccc.Script;
+  /** The business ID the record must name. */
   readonly business: string;
 
-  constructor(client: ccc.Client, typeArgs: string, adminLock: ccc.Script, businessPubkey: string) {
+  constructor(client: ccc.Client, typeArgs: string, adminLock: ccc.Script, businessId: string) {
     this.client = client;
     this.typeArgs = typeArgs;
     this.adminLock = adminLock;
-    this.business = businessPubkey;
+    this.business = businessId;
   }
 
   /**
@@ -84,11 +87,11 @@ export class CkbRegistry {
   }
 
   /** Creates the first registry cell. Returns the new type ID args and the transaction hash. */
-  static async create(signer: ccc.Signer, businessPubkey: string, table: OwnershipTable): Promise<{ typeArgs: string; txHash: string }> {
+  static async create(signer: ccc.Signer, businessId: string, table: OwnershipTable): Promise<{ typeArgs: string; txHash: string }> {
     assertValid(table);
     const client = signer.client;
     const lock = (await signer.getAddressObjSecp256k1()).script;
-    const data = ccc.bytesFrom(encodeRecord({ ...table, business: businessPubkey }), 'utf8');
+    const data = ccc.bytesFrom(encodeRecord({ ...table, business: businessId }), 'utf8');
     const tx = ccc.Transaction.from({ outputs: [{ lock, type: await typeIdScript(client, PLACEHOLDER_ARGS) }], outputsData: [data] });
     await tx.completeInputsByCapacity(signer);
     await tx.completeFeeBy(signer, 1000);
@@ -136,33 +139,22 @@ export async function waitCommitted(client: ccc.Client, txHash: string, timeoutM
   }
 }
 
-/**
- * Ownership source that reads the live registry cell. The registry is resolved lazily, so the engine
- * can start before the registry exists (the hosted demo creates it on first boot).
- */
+/** Ownership source that reads a business's live registry cell. */
 export class CkbOwnership implements OwnershipSource {
-  private readonly resolve: () => Promise<CkbRegistry | null>;
-  private registry: CkbRegistry | null = null;
-  private last = 'ckb:not-configured';
+  readonly registry: CkbRegistry;
+  private last = 'ckb:not-read';
 
-  constructor(resolve: () => Promise<CkbRegistry | null>) {
-    this.resolve = resolve;
+  constructor(registry: CkbRegistry) {
+    this.registry = registry;
   }
 
   describe() {
     return this.last;
   }
 
-  async current(): Promise<RegistryCell | null> {
-    this.registry ??= await this.resolve();
-    return this.registry ? this.registry.current() : null;
-  }
-
   async load(): Promise<OwnershipTable> {
-    this.registry ??= await this.resolve();
-    if (!this.registry) throw new Error('no ownership registry is configured yet');
     const cur = await this.registry.current();
-    if (!cur) throw new Error('the ownership registry cell was not found on CKB');
+    if (!cur) throw new Error('the ownership registry cell was not found on CKB (it may not be committed yet)');
     this.last = `ckb:${cur.outPoint}`;
     return { version: cur.record.version, owners: cur.record.owners };
   }

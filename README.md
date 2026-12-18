@@ -4,7 +4,7 @@
 
 Clue pays a business's co-owners their share of each sale the moment it happens. The customer pays one Fiber invoice; the business's own Fiber node then pays every owner their cut over Fiber Network, using an ownership split that is recorded on CKB where every owner can check it.
 
-- Live app (CKB testnet): https://clue-fiber.vercel.app
+- Live app (CKB testnet): https://www.useclue.com
 - API: https://clue-backend-production-8b1b956c.up.railway.app/api/health
 
 Built for the Fiber Network "Show Me the Use Case" product hackathon.
@@ -17,9 +17,10 @@ Paying each owner per sale is not practical on the usual rails. A bank transfer 
 
 ## What Clue does
 
-1. **Pay in.** The business creates a sale; the customer pays a Fiber invoice.
-2. **Split.** As soon as the invoice is paid, the engine pays every owner their share from the business's node, one keysend per owner. On testnet this completes in well under a second.
-3. **Check.** The split (owners, their Fiber node keys, their shares) lives in a cell on CKB. Each sale records which version of the split it was paid with. Changing the split publishes a new version, and it applies from the next sale.
+1. **Sign in with your wallet.** Connect a CKB wallet (JoyID, MetaMask, UniSat and others, through CCC) and sign a one-time message.
+2. **Set up the business.** Name it and add its owners: name, CKB address, share, and their Fiber node key if they have one. Your wallet publishes the split on CKB as a cell only your wallet can change.
+3. **Take payments.** Each sale is a Fiber invoice. As soon as it is paid, every owner with a Fiber node is paid their share by keysend; on testnet this completes in well under a second. Shares for owners without a node yet are held and sent once they add one.
+4. **Check.** Every sale records which version of the split it was paid with. Changing the split publishes a new version from your wallet, and it applies from the next sale.
 
 Each owner has a live view of their incoming shares. The business sees every sale, every share and its status, and anything that needs attention.
 
@@ -34,22 +35,22 @@ Everything below runs on **CKB testnet and Fiber testnet** with testnet CKB (no 
 
 | Part | Status |
 |---|---|
+| Wallet sign-in (CCC: JoyID, MetaMask, UniSat and more), verified signatures | Real |
+| Businesses and owners you create, each split published from your own wallet as a CKB cell | Real, on CKB testnet |
 | Fiber payments (invoice, payment, keysend to each owner) | Real, on Fiber testnet (fnn v0.10.1) |
-| Ownership table as a CKB cell, read by the engine, versioned | Real, on CKB testnet |
-| Publishing a new split from the app | Real transaction; needs the operator's admin token |
+| Held shares for owners without a Fiber node, released when they add one | Real |
+| The Fiber node that takes your business's payments | Run by Clue during the testnet beta (one node for all businesses); a business running its own node is on the roadmap |
 | Retries, failed and unknown payment states | Real, see [docs/design.md](docs/design.md) |
-| Customer wallet | **Demo stand-in**: a Fiber node we run pays the invoice when you press "Pay as demo customer". Any Fiber wallet can pay the invoice instead. |
-| Owners' wallets | **Demo stand-ins**: three Fiber nodes we run, so the demo works without anyone installing a node |
+| Test customer | **Testing aid**: a Fiber node we run pays an invoice when you press "Pay as test customer". Any Fiber wallet can pay the invoice instead. |
+| Demo business "Corner Café" | **Public demo**: its three owners are Fiber nodes we run, so anyone can try a full split without a wallet |
 | Keeping the demo funded | **Demo upkeep**: every few minutes, test money is moved from the owner nodes back to the demo customer so the public demo never runs dry. Real owners keep what they are paid. |
 | Paying in and cashing out through Bitcoin Lightning | **Not built yet** (roadmap). Planned via Fiber's Cross-Chain Hub. |
 
 ## Try it
 
-1. Open https://clue-fiber.vercel.app/app.
-2. Enter an amount (up to 20 testnet CKB) and press **Create invoice**.
-3. Press **Pay as demo customer (testnet node)**, or pay the invoice from your own Fiber testnet node.
-4. Watch each owner's share settle. Open an owner's tab (for example **Ama**) to see the owner's live view.
-5. The **Split** tab shows the ownership table, a link to its cell on the CKB testnet explorer, and its version history.
+**Without a wallet:** open https://www.useclue.com/app and choose **Explore the demo business**. Create a sale (up to 20 testnet CKB), press **Pay as test customer**, and watch each owner's share settle. Open an owner to see their live view, and **Split** to see the cell on the CKB testnet explorer.
+
+**With your own wallet:** connect a CKB testnet wallet (JoyID works in the browser with a passkey), get some testnet CKB from https://faucet.nervos.org (about 300 CKB covers the split cell), create a business, add its owners and publish the split. Then take a sale and pay it.
 
 ## Repository layout
 

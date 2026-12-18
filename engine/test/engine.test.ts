@@ -54,12 +54,17 @@ class FakeNode {
   }
 }
 
-function setup() {
+const B = 'biz';
+
+function setup(table: OwnershipTable = TABLE) {
   let clock = 1_000_000;
   const node = new FakeNode();
   const store = new Store(':memory:');
-  const engine = new Engine(store, node as unknown as FiberNode, { describe: () => 'test', load: async () => TABLE }, { now: () => clock, maxAttempts: 3 });
-  return { node, store, engine, advance: (ms: number) => (clock += ms) };
+  store.createBusiness({ id: B, name: 'Test café', adminAddress: 'ckt1qtest', adminIdentity: 'id', now: 0 });
+  store.setRegistry(B, `0x${'11'.repeat(32)}`, `0x${'22'.repeat(32)}`);
+  const source = { current: table, describe: () => 'test', load: async () => source.current };
+  const engine = new Engine(store, node as unknown as FiberNode, () => source, { now: () => clock, maxAttempts: 3 });
+  return { node, store, engine, source, advance: (ms: number) => (clock += ms) };
 }
 
 async function ticks(e: Engine, n = 3) {
@@ -70,7 +75,7 @@ test('a paid sale is split once to every owner', async () => {
   const { node, store, engine } = setup();
   await engine.start();
   engine.stop();
-  const sale = await engine.createSale(3_000_000_000n, 'coffee');
+  const sale = await engine.createSale(B, 3_000_000_000n, 'coffee');
   await ticks(engine);
   assert.equal(node.keysends.length, 0, 'nothing is sent before the invoice is paid');
   node.invoices.set(sale.payment_hash, 'Paid');
@@ -86,7 +91,7 @@ test('a failed payout is retried after a backoff and then succeeds', async () =>
   const { node, store, engine, advance } = setup();
   await engine.start();
   engine.stop();
-  const sale = await engine.createSale(1000n, 'x');
+  const sale = await engine.createSale(B, 1000n, 'x');
   node.invoices.set(sale.payment_hash, 'Paid');
   node.failPaymentFor.add(key(3));
   await ticks(engine, 3);
@@ -103,7 +108,7 @@ test('an uncertain send is quarantined, never resent automatically', async () =>
   const { node, store, engine, advance } = setup();
   await engine.start();
   engine.stop();
-  const sale = await engine.createSale(1000n, 'x');
+  const sale = await engine.createSale(B, 1000n, 'x');
   node.invoices.set(sale.payment_hash, 'Paid');
   node.failNextKeysend = 'uncertain';
   await ticks(engine, 2);
@@ -121,8 +126,8 @@ test('shares left mid-send by a stopped engine are quarantined on restart', asyn
   const { store, engine } = setup();
   await engine.start();
   engine.stop();
-  const sale = await engine.createSale(1000n, 'x');
-  store.markPaidAndSplit(sale, 1, TABLE.owners, [{ ownerId: 'ama', amount: 1000n }], 1);
+  const sale = await engine.createSale(B, 1000n, 'x');
+  store.markPaidAndSplit(sale, TABLE, [{ ownerId: 'ama', amount: 1000n }], 1);
   const share = store.sharesForSale(sale.id)[0];
   store.claimShare(share.id, 2);
   await engine.start();
@@ -134,7 +139,7 @@ test('expired invoices close without any payout', async () => {
   const { node, store, engine } = setup();
   await engine.start();
   engine.stop();
-  const sale = await engine.createSale(1000n, 'x');
+  const sale = await engine.createSale(B, 1000n, 'x');
   node.invoices.set(sale.payment_hash, 'Expired');
   await ticks(engine);
   assert.equal(store.sale(sale.id)!.status, 'expired');
@@ -142,19 +147,19 @@ test('expired invoices close without any payout', async () => {
 });
 
 test('saving the same table version updates its source but refuses changed content', () => {
-  const store = new Store(':memory:');
-  store.saveTable(TABLE, 'file:x', 1);
-  store.saveTable(TABLE, 'ckb:abc:0', 2);
-  assert.equal(store.latestTable()!.source, 'ckb:abc:0');
+  const { store } = setup();
+  store.saveTable(B, TABLE, 'file:x', 1);
+  store.saveTable(B, TABLE, 'ckb:abc:0', 2);
+  assert.equal(store.latestTable(B)!.source, 'ckb:abc:0');
   const changed = { ...TABLE, owners: [{ ...TABLE.owners[0], bps: 6000 }, { ...TABLE.owners[1], bps: 2000 }, TABLE.owners[2]] };
-  assert.throws(() => store.saveTable(changed, 'ckb:def:0', 3), /changed content/);
+  assert.throws(() => store.saveTable(B, changed, 'ckb:def:0', 3), /changed content/);
 });
 
 test('a share whose send succeeded but could not be recorded is never queued again', async () => {
   const { node, store, engine } = setup();
   await engine.start();
   await engine.stop();
-  const sale = await engine.createSale(1000n, 'x');
+  const sale = await engine.createSale(B, 1000n, 'x');
   node.invoices.set(sale.payment_hash, 'Paid');
   const original = store.updateShare.bind(store);
   store.updateShare = (id, fields, now) => {
@@ -176,8 +181,8 @@ test('one sale the node cannot report on does not hold up the others', async () 
   const { node, store, engine } = setup();
   await engine.start();
   await engine.stop();
-  const broken = await engine.createSale(1000n, 'broken');
-  const good = await engine.createSale(1000n, 'good');
+  const broken = await engine.createSale(B, 1000n, 'broken');
+  const good = await engine.createSale(B, 1000n, 'good');
   node.invoices.delete(broken.payment_hash); // node lost it: invoiceStatus returns undefined
   const orig = node.invoiceStatus.bind(node);
   node.invoiceStatus = async (h: string) => {
@@ -194,7 +199,7 @@ test('retrying a failed share starts its attempt count again', async () => {
   const { node, store, engine, advance } = setup();
   await engine.start();
   await engine.stop();
-  const sale = await engine.createSale(1000n, 'x');
+  const sale = await engine.createSale(B, 1000n, 'x');
   node.invoices.set(sale.payment_hash, 'Paid');
   // Lin's payment fails on every attempt until the limit (3 in this setup) is reached.
   for (let i = 0; i < 4; i++) {
@@ -209,4 +214,35 @@ test('retrying a failed share starts its attempt count again', async () => {
   assert.equal(store.shareById(lin.id)!.attempts, 0);
   await ticks(engine, 3);
   assert.equal(store.shareById(lin.id)!.status, 'success');
+});
+
+test('owners without a Fiber node have their shares held, then paid when they add one', async () => {
+  const noNode: OwnershipTable = { version: 1, owners: [TABLE.owners[0], TABLE.owners[1], { ...TABLE.owners[2], pubkey: null, address: 'ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsqf7lr56nqv88a540zeecutk2092xzdm2hgagdlhr' }] };
+  const { node, store, engine, source } = setup(noNode);
+  await engine.start();
+  await engine.stop();
+  const sale = await engine.createSale(B, 1000n, 'x');
+  node.invoices.set(sale.payment_hash, 'Paid');
+  await ticks(engine, 3);
+  const lin = () => store.sharesForSale(sale.id).find((s) => s.owner_id === 'lin')!;
+  assert.equal(lin().status, 'held');
+  assert.equal(node.keysends.length, 2, 'only owners with a node are paid');
+  source.current = { version: 2, owners: TABLE.owners }; // Lin adds a Fiber node
+  await engine.refreshBusiness(B);
+  await ticks(engine, 3);
+  assert.equal(lin().status, 'success');
+  assert.equal(node.keysends.length, 3);
+});
+
+test('each business is split with its own table', async () => {
+  const { node, store, engine } = setup();
+  store.createBusiness({ id: 'other', name: 'Other', adminAddress: 'ckt1qother', adminIdentity: 'id2', now: 0 });
+  await engine.start();
+  await engine.stop();
+  await assert.rejects(engine.createSale('other', 1000n, 'x'), /no ownership table/);
+  const sale = await engine.createSale(B, 1000n, 'x');
+  node.invoices.set(sale.payment_hash, 'Paid');
+  await ticks(engine, 3);
+  assert.equal(store.sharesForSale(sale.id).length, 3);
+  assert.equal(store.business(B)!.status, 'active');
 });

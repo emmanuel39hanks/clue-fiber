@@ -1,38 +1,35 @@
-// HTTP API for the Clue app: create sales, read live state, stream changes.
+// HTTP API for the Clue app: wallet sign-in, businesses, sales, live state and change streams.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { timingSafeEqual } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { formatCkb, parseCkb } from './amount.ts';
-import type { RegistryCell } from './ckb.ts';
-import type { Engine } from './engine.ts';
+import type { Auth, Session } from './auth.ts';
+import type { CkbRegistry } from './ckb.ts';
+import type { ChangeEvent, Engine } from './engine.ts';
 import { FiberRpcError, type FiberNode } from './fiber.ts';
 import { RateLimiter } from './ratelimit.ts';
-import { validateTable, type Owner, type OwnershipTable } from './split.ts';
-import type { SaleRow, ShareRow } from './store.ts';
-
-/** Read access to the on-chain split, and publishing when the server holds the admin key. */
-export type RegistryAccess = {
-  current(): Promise<RegistryCell | null>;
-  publish?: (table: OwnershipTable) => Promise<string>;
-};
+import { ADDRESS_RE } from './split.ts';
+import type { BusinessRow, SaleRow, ShareRow } from './store.ts';
 
 export type ServerOptions = {
   port: number;
   /** Interface to listen on. Use 0.0.0.0 behind a hosting proxy. */
   host?: string;
   allowedOrigins: string[];
-  /** Largest sale the API accepts, in shannons. Protects channel liquidity on the demo. */
+  /** Largest sale the API accepts, in shannons. Protects channel liquidity on the testnet service. */
   maxSale: bigint;
-  /** Required in x-admin-token to publish a split or retry a share. Without it those endpoints are off. */
+  auth: Auth;
+  /** Operator token for admin actions on public demo businesses (x-admin-token). Off when unset. */
   adminToken?: string;
-  /** A node that plays the customer's wallet in the demo. Off unless configured. */
+  /** A node that plays the customer's wallet so sales can be paid from the app. Off unless configured. */
   demoCustomer?: FiberNode;
   /** Behind a proxy, take the client address the proxy appended to X-Forwarded-For. */
   trustProxy?: boolean;
-  registry?: RegistryAccess;
+  /** The CKB registry of a business, or null if it has none yet. */
+  registryFor: (b: BusinessRow) => Promise<CkbRegistry | null>;
 };
 
-const MAX_STREAMS = 200;
-const MAX_STREAMS_PER_CLIENT = 5;
+const MAX_STREAMS = 300;
+const MAX_STREAMS_PER_CLIENT = 6;
 
 class HttpError extends Error {
   readonly status: number;
@@ -40,18 +37,6 @@ class HttpError extends Error {
     super(message);
     this.status = status;
   }
-}
-
-function parseOwners(v: unknown): Owner[] {
-  if (!Array.isArray(v) || v.length === 0 || v.length > 20) throw new HttpError(400, 'owners must be a list of 1 to 20 owners');
-  return v.map((o, i) => {
-    const x = (o ?? {}) as Record<string, unknown>;
-    if (typeof x.id !== 'string') throw new HttpError(400, `owner ${i + 1}: id is required`);
-    if (typeof x.name !== 'string') throw new HttpError(400, `owner ${i + 1}: name is required`);
-    if (typeof x.pubkey !== 'string') throw new HttpError(400, `owner ${i + 1}: pubkey is required`);
-    if (typeof x.bps !== 'number') throw new HttpError(400, `owner ${i + 1}: bps must be a number`);
-    return { id: x.id, name: x.name.trim(), pubkey: x.pubkey.toLowerCase(), bps: x.bps };
-  });
 }
 
 function shareView(s: ShareRow) {
@@ -65,23 +50,21 @@ function shareView(s: ShareRow) {
     paymentHash: s.payment_hash,
     attempts: s.attempts,
     error: s.error,
+    updatedAt: s.updated_at,
     settledAt: s.settled_at,
   };
 }
 
-function saleView(engine: Engine, s: SaleRow) {
+function businessView(b: BusinessRow) {
   return {
-    id: s.id,
-    amount: formatCkb(BigInt(s.amount)),
-    description: s.description,
-    status: s.status,
-    invoice: s.invoice,
-    paymentHash: s.payment_hash,
-    tableVersion: s.table_version,
-    createdAt: s.created_at,
-    expiresAt: s.expires_at,
-    paidAt: s.paid_at,
-    shares: engine.store.sharesForSale(s.id).map(shareView),
+    id: b.id,
+    name: b.name,
+    status: b.status,
+    isPublic: Boolean(b.is_public),
+    adminAddress: b.admin_address,
+    typeArgs: b.registry_type_args,
+    registryTxHash: b.registry_tx_hash,
+    createdAt: b.created_at,
   };
 }
 
@@ -121,12 +104,14 @@ function cached<T>(ttlMs: number, load: () => Promise<T>) {
 }
 
 export function startServer(engine: Engine, opts: ServerOptions) {
-  const streams = new Map<ServerResponse, string>();
-  // New sales and demo payments move testnet funds, so both are rate limited.
-  const saleLimit = new RateLimiter(60_000, 6, 60);
-  const payLimit = new RateLimiter(60_000, 4, 30);
-  const businessPubkey = cached(60_000, () => engine.business.pubkey().catch(() => null));
-  const channels = cached(2_000, () => engine.business.channels().catch(() => null));
+  const store = engine.store;
+  const streams = new Map<ServerResponse, { client: string; businessId: string }>();
+  // Anything that moves testnet funds or writes is rate limited.
+  const saleLimit = new RateLimiter(60_000, 6, 120);
+  const payLimit = new RateLimiter(60_000, 4, 60);
+  const authLimit = new RateLimiter(60_000, 10, 300);
+  const createLimit = new RateLimiter(3_600_000, 5, 200);
+  const nodePubkey = cached(60_000, () => engine.node.pubkey().catch(() => null));
 
   const clientOf = (req: IncomingMessage) => {
     if (opts.trustProxy) {
@@ -137,14 +122,43 @@ export function startServer(engine: Engine, opts: ServerOptions) {
     return req.socket.remoteAddress ?? 'unknown';
   };
 
-  const requireAdmin = (req: IncomingMessage) => {
-    if (!opts.adminToken) throw new HttpError(403, 'this server does not accept admin actions');
-    if (!tokenMatches(req.headers['x-admin-token'], opts.adminToken)) throw new HttpError(401, 'admin token required');
+  const sessionOf = (req: IncomingMessage): Session | null => opts.auth.session(req.headers.authorization);
+  const requireSession = (req: IncomingMessage): Session => {
+    const s = sessionOf(req);
+    if (!s) throw new HttpError(401, 'connect your wallet and sign in first');
+    return s;
+  };
+  const businessOr404 = (id: string) => {
+    const b = store.business(id);
+    if (!b) throw new HttpError(404, 'no such business');
+    return b;
+  };
+  const isAdmin = (req: IncomingMessage, b: BusinessRow) => {
+    const s = sessionOf(req);
+    if (s && s.identity === b.admin_identity) return true;
+    return Boolean(b.is_public && opts.adminToken && tokenMatches(req.headers['x-admin-token'], opts.adminToken));
+  };
+  const requireAdmin = (req: IncomingMessage, b: BusinessRow) => {
+    if (!isAdmin(req, b)) throw new HttpError(sessionOf(req) ? 403 : 401, 'only the wallet that created this business can do that');
   };
 
-  engine.on('change', (ev) => {
+  const saleView = (s: SaleRow) => ({
+    id: s.id,
+    amount: formatCkb(BigInt(s.amount)),
+    description: s.description,
+    status: s.status,
+    invoice: s.invoice,
+    paymentHash: s.payment_hash,
+    tableVersion: s.table_version,
+    createdAt: s.created_at,
+    expiresAt: s.expires_at,
+    paidAt: s.paid_at,
+    shares: store.sharesForSale(s.id).map(shareView),
+  });
+
+  engine.on('change', (ev: ChangeEvent) => {
     const data = `event: change\ndata: ${JSON.stringify(ev)}\n\n`;
-    for (const res of streams.keys()) res.write(data);
+    for (const [res, s] of streams) if (!ev.businessId || ev.businessId === s.businessId) res.write(data);
   });
 
   const server = createServer(async (req, res) => {
@@ -152,135 +166,180 @@ export function startServer(engine: Engine, opts: ServerOptions) {
     if (origin && opts.allowedOrigins.includes(origin)) {
       res.setHeader('access-control-allow-origin', origin);
       res.setHeader('vary', 'origin');
-      res.setHeader('access-control-allow-headers', 'content-type, x-admin-token');
+      res.setHeader('access-control-allow-headers', 'content-type, authorization, x-admin-token');
       res.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS');
     }
     if (req.method === 'OPTIONS') return void res.writeHead(204).end();
 
     const url = new URL(req.url ?? '/', 'http://localhost');
+    const path = url.pathname;
     const send = (status: number, body: unknown) => {
       res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
       res.end(JSON.stringify(body));
     };
 
     try {
-      if (req.method === 'GET' && url.pathname === '/api/health') {
-        const ok = !engine.lastError && !engine.tableError && Boolean(engine.store.latestTable());
-        return send(200, { ok, lastError: engine.lastError, tableError: engine.tableError });
+      if (req.method === 'GET' && path === '/api/health') {
+        return send(200, { ok: !engine.lastError, lastError: engine.lastError, node: await nodePubkey() });
       }
 
-      if (req.method === 'GET' && url.pathname === '/api/state') {
-        const limit = Math.min(50, Math.max(1, Number(url.searchParams.get('limit')) || 20));
-        const table = engine.store.latestTable();
-        const chans = await channels();
-        return send(200, {
-          business: { pubkey: await businessPubkey() },
-          table: table && { version: table.version, source: table.source, owners: table.owners },
-          tableHistory: engine.store.tableHistory().slice(0, 10),
-          totals: engine.store.totalsByOwner().map((t) => ({
-            ownerId: t.owner_id,
-            ownerName: t.owner_name,
-            paid: formatCkb(t.paid),
-            onTheWay: formatCkb(t.on_the_way),
-            needsAttention: formatCkb(t.needs_attention),
-            shares: Number(t.shares),
-          })),
-          channels: chans?.map((c) => ({ peer: c.peer, ready: c.ready, canSend: formatCkb(c.local), canReceive: formatCkb(c.remote) })) ?? null,
-          sales: engine.store.recentSales(limit).map((s) => saleView(engine, s)),
-          engine: { lastError: engine.lastError, tableError: engine.tableError, demoCustomer: Boolean(opts.demoCustomer) },
-          maxSale: formatCkb(opts.maxSale),
-        });
-      }
+      // --- wallet sign-in ---
 
-      if (req.method === 'GET' && url.pathname === '/api/events') {
-        const client = clientOf(req);
-        const fromClient = [...streams.values()].filter((c) => c === client).length;
-        if (streams.size >= MAX_STREAMS || fromClient >= MAX_STREAMS_PER_CLIENT) throw new HttpError(503, 'too many live connections; try again later');
-        res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
-        res.write('event: hello\ndata: {}\n\n');
-        streams.set(res, client);
-        const ping = setInterval(() => res.write(': ping\n\n'), 20_000);
-        req.on('close', () => {
-          clearInterval(ping);
-          streams.delete(res);
-        });
-        return;
-      }
-
-      const saleMatch = /^\/api\/sales\/(\d+)$/.exec(url.pathname);
-      if (req.method === 'GET' && saleMatch) {
-        const sale = engine.store.sale(Number(saleMatch[1]));
-        if (!sale) throw new HttpError(404, 'no such sale');
-        return send(200, saleView(engine, sale));
-      }
-
-      if (req.method === 'POST' && url.pathname === '/api/sales') {
-        if (!saleLimit.take(clientOf(req))) throw new HttpError(429, 'too many new sales; wait a minute and try again');
+      if (req.method === 'POST' && path === '/api/auth/challenge') {
+        if (!authLimit.take(clientOf(req))) throw new HttpError(429, 'too many sign-in attempts; wait a minute');
         const body = await readJson(req);
-        if (typeof body.amount !== 'string') throw new HttpError(400, 'amount must be a string such as "12.5"');
-        let amount: bigint;
-        try {
-          amount = parseCkb(body.amount);
-        } catch (e) {
-          throw new HttpError(400, (e as Error).message);
-        }
-        if (amount <= 0n) throw new HttpError(400, 'amount must be more than zero');
-        if (amount > opts.maxSale) throw new HttpError(400, `sales on this demo are capped at ${formatCkb(opts.maxSale)} CKB`);
-        if (!engine.store.latestTable()) throw new HttpError(409, 'the ownership split has not been published on CKB yet');
-        const description = typeof body.description === 'string' && body.description.trim() ? body.description.trim().slice(0, 120) : 'Sale';
-        const sale = await engine.createSale(amount, description);
-        return send(201, saleView(engine, sale));
+        if (typeof body.address !== 'string' || !ADDRESS_RE.test(body.address)) throw new HttpError(400, 'a CKB address is required');
+        return send(200, { message: opts.auth.challenge(body.address) });
       }
 
-      const payMatch = /^\/api\/demo\/pay\/(\d+)$/.exec(url.pathname);
-      if (req.method === 'POST' && payMatch) {
-        if (!opts.demoCustomer) throw new HttpError(404, 'the demo customer wallet is not enabled');
-        await readJson(req); // content-type check
-        if (!payLimit.take(clientOf(req))) throw new HttpError(429, 'too many demo payments; wait a minute and try again');
-        const sale = engine.store.sale(Number(payMatch[1]));
-        if (!sale) throw new HttpError(404, 'no such sale');
-        if (sale.status !== 'open') throw new HttpError(409, `the sale is already ${sale.status}`);
-        const r = await opts.demoCustomer.payInvoice(sale.invoice);
-        return send(202, { paymentHash: r.paymentHash, status: r.status });
-      }
-
-      if (req.method === 'GET' && url.pathname === '/api/ownership/onchain') {
-        if (!opts.registry) throw new HttpError(404, 'this server does not read the split from CKB');
-        const cur = await opts.registry.current();
-        return send(200, cur && { outPoint: cur.outPoint, txHash: cur.txHash, version: cur.record.version, owners: cur.record.owners, business: cur.record.business });
-      }
-
-      if (req.method === 'POST' && url.pathname === '/api/ownership') {
-        requireAdmin(req);
-        const publish = opts.registry?.publish;
-        if (!publish) throw new HttpError(404, 'publishing is not enabled on this server');
+      if (req.method === 'POST' && path === '/api/auth/verify') {
+        if (!authLimit.take(clientOf(req))) throw new HttpError(429, 'too many sign-in attempts; wait a minute');
         const body = await readJson(req, 16_384);
-        const owners = parseOwners(body.owners);
-        const current = await opts.registry!.current();
-        const table = { version: (current?.record.version ?? 0) + 1, owners };
-        const errors = validateTable(table);
-        if (errors.length) throw new HttpError(400, errors.join('; '));
-        const txHash = await publish(table);
-        return send(202, { txHash, version: table.version, note: 'the new split applies to sales paid after this transaction is committed' });
+        if (typeof body.address !== 'string' || typeof body.message !== 'string' || typeof body.signature !== 'object' || !body.signature) {
+          throw new HttpError(400, 'address, message and signature are required');
+        }
+        try {
+          const { token, session } = await opts.auth.verify(body.address, body.message, body.signature);
+          return send(200, { token, address: session.address, expiresAt: session.exp });
+        } catch (e) {
+          throw new HttpError(401, (e as Error).message);
+        }
       }
 
-      const retryMatch = /^\/api\/shares\/(\d+)\/retry$/.exec(url.pathname);
-      if (req.method === 'POST' && retryMatch) {
-        requireAdmin(req);
-        await readJson(req);
-        try {
-          engine.requeueShare(Number(retryMatch[1]));
-        } catch (e) {
-          throw new HttpError(409, (e as Error).message);
+      if (req.method === 'GET' && path === '/api/me') {
+        const s = requireSession(req);
+        return send(200, { address: s.address, businesses: store.businessesFor(s.identity).map((b) => ({ ...businessView(b), role: 'admin' })) });
+      }
+
+      // --- businesses ---
+
+      if (req.method === 'POST' && path === '/api/businesses') {
+        const s = requireSession(req);
+        if (!createLimit.take(s.identity)) throw new HttpError(429, 'too many new businesses; try again later');
+        const body = await readJson(req);
+        const name = typeof body.name === 'string' ? body.name.trim() : '';
+        if (!name || name.length > 60) throw new HttpError(400, 'a business name of 1-60 characters is required');
+        const b = store.createBusiness({ id: randomBytes(8).toString('hex'), name, adminAddress: s.address, adminIdentity: s.identity, now: Date.now() });
+        return send(201, businessView(b));
+      }
+
+      const bm = /^\/api\/businesses\/([0-9a-z-]{1,40})(\/.*)?$/.exec(path);
+      if (bm) {
+        const b = businessOr404(bm[1]);
+        const sub = bm[2] ?? '';
+
+        if (req.method === 'GET' && sub === '') {
+          return send(200, { ...businessView(b), canManage: isAdmin(req, b) });
         }
-        return send(202, { ok: true });
+
+        if (req.method === 'GET' && sub === '/registry') {
+          const reg = await opts.registryFor(b);
+          const cur = reg && (await reg.current().catch(() => null));
+          if (!cur) return send(200, null);
+          return send(200, { typeArgs: b.registry_type_args, outPoint: { txHash: cur.txHash, index: Number(cur.cell.outPoint.index) }, version: cur.record.version, owners: cur.record.owners });
+        }
+
+        if (req.method === 'POST' && sub === '/registry') {
+          requireAdmin(req, b);
+          const body = await readJson(req);
+          if (typeof body.typeArgs !== 'string' || !/^0x[0-9a-f]{64}$/.test(body.typeArgs)) throw new HttpError(400, 'typeArgs must be 32 bytes of hex');
+          if (typeof body.txHash !== 'string' || !/^0x[0-9a-f]{64}$/.test(body.txHash)) throw new HttpError(400, 'txHash must be 32 bytes of hex');
+          if (b.registry_type_args && b.registry_type_args !== body.typeArgs) throw new HttpError(409, 'this business already has a registry; publish a new version of it instead');
+          store.setRegistry(b.id, body.typeArgs, body.txHash);
+          void engine.refreshBusiness(b.id);
+          return send(202, { status: store.business(b.id)!.status, note: 'the split applies once the transaction is committed on CKB' });
+        }
+
+        if (req.method === 'GET' && sub === '/state') {
+          const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit')) || 30));
+          const table = store.latestTable(b.id);
+          return send(200, {
+            business: { ...businessView(b), canManage: isAdmin(req, b), node: await nodePubkey() },
+            table: table && { version: table.version, source: table.source, owners: table.owners },
+            tableHistory: store.tableHistory(b.id).slice(0, 20),
+            totals: store.totalsByOwner(b.id).map((t) => ({
+              ownerId: t.owner_id,
+              ownerName: t.owner_name,
+              paid: formatCkb(t.paid),
+              onTheWay: formatCkb(t.on_the_way),
+              held: formatCkb(t.held),
+              needsAttention: formatCkb(t.needs_attention),
+              shares: Number(t.shares),
+            })),
+            sales: store.recentSales(b.id, limit).map(saleView),
+            engine: { lastError: engine.lastError, tableError: engine.tableErrors.get(b.id) ?? null, demoCustomer: Boolean(opts.demoCustomer) },
+            maxSale: formatCkb(opts.maxSale),
+          });
+        }
+
+        if (req.method === 'GET' && sub === '/events') {
+          const client = clientOf(req);
+          const fromClient = [...streams.values()].filter((s) => s.client === client).length;
+          if (streams.size >= MAX_STREAMS || fromClient >= MAX_STREAMS_PER_CLIENT) throw new HttpError(503, 'too many live connections; try again later');
+          res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+          res.write('event: hello\ndata: {}\n\n');
+          streams.set(res, { client, businessId: b.id });
+          const ping = setInterval(() => res.write(': ping\n\n'), 20_000);
+          req.on('close', () => {
+            clearInterval(ping);
+            streams.delete(res);
+          });
+          return;
+        }
+
+        if (req.method === 'POST' && sub === '/sales') {
+          if (!b.is_public) requireAdmin(req, b);
+          if (!saleLimit.take(clientOf(req))) throw new HttpError(429, 'too many new sales; wait a minute and try again');
+          const body = await readJson(req);
+          if (typeof body.amount !== 'string') throw new HttpError(400, 'amount must be a string such as "12.5"');
+          let amount: bigint;
+          try {
+            amount = parseCkb(body.amount);
+          } catch (e) {
+            throw new HttpError(400, (e as Error).message);
+          }
+          if (amount <= 0n) throw new HttpError(400, 'amount must be more than zero');
+          if (amount > opts.maxSale) throw new HttpError(400, `sales are capped at ${formatCkb(opts.maxSale)} CKB on testnet`);
+          if (!store.latestTable(b.id)) throw new HttpError(409, 'the split has not been confirmed on CKB yet');
+          const description = typeof body.description === 'string' && body.description.trim() ? body.description.trim().slice(0, 120) : 'Sale';
+          return send(201, saleView(await engine.createSale(b.id, amount, description)));
+        }
+
+        const sm = /^\/sales\/(\d+)(\/demo-pay)?$/.exec(sub);
+        if (sm) {
+          const sale = store.sale(Number(sm[1]));
+          if (!sale || sale.business_id !== b.id) throw new HttpError(404, 'no such sale');
+          if (req.method === 'GET' && !sm[2]) return send(200, saleView(sale));
+          if (req.method === 'POST' && sm[2]) {
+            if (!opts.demoCustomer) throw new HttpError(404, 'the test customer wallet is not enabled');
+            await readJson(req);
+            if (!payLimit.take(clientOf(req))) throw new HttpError(429, 'too many test payments; wait a minute and try again');
+            if (sale.status !== 'open') throw new HttpError(409, `the sale is already ${sale.status}`);
+            const r = await opts.demoCustomer.payInvoice(sale.invoice);
+            return send(202, { paymentHash: r.paymentHash, status: r.status });
+          }
+        }
+
+        const rm = /^\/shares\/(\d+)\/retry$/.exec(sub);
+        if (req.method === 'POST' && rm) {
+          requireAdmin(req, b);
+          await readJson(req);
+          const share = store.shareById(Number(rm[1]));
+          if (!share || share.business_id !== b.id) throw new HttpError(404, 'no such share');
+          try {
+            engine.requeueShare(share.id);
+          } catch (e) {
+            throw new HttpError(409, (e as Error).message);
+          }
+          return send(202, { ok: true });
+        }
       }
 
       throw new HttpError(404, 'not found');
     } catch (e) {
       if (res.headersSent) return void res.end();
       if (e instanceof HttpError) return send(e.status, { error: e.message });
-      console.error(`[api] ${req.method} ${url.pathname}: ${(e as Error).stack ?? e}`);
+      console.error(`[api] ${req.method} ${path}: ${(e as Error).stack ?? e}`);
       if (e instanceof FiberRpcError) return send(503, { error: 'the payment node did not respond; try again shortly' });
       return send(500, { error: 'something went wrong on the server' });
     }

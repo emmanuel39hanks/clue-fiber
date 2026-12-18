@@ -48,8 +48,9 @@ for spec in "customer 8227 8228" "business 8237 8238" "owner1 8247 8248" "owner2
 done
 
 export ADMIN_KEY_FILE="$DATA/registry.key"
-export CLUE_DB="$DATA/clue.db"
-export REGISTRY_TYPE_ARGS_FILE="$DATA/registry-type-args"
+export CLUE_DB="$DATA/clue-v2.db"
+export DEMO_ADMIN_KEY_FILE="$DATA/registry.key"
+export DEMO_TYPE_ARGS_FILE="$DATA/demo-registry"
 
 # Setup and demo upkeep, restarted if it stops.
 ( while true; do node "$APP/scripts/demo-network.ts" || true; sleep 30; done ) &

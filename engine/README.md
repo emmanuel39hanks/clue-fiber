@@ -14,18 +14,16 @@ npm start
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `BUSINESS_RPC` | `http://127.0.0.1:8237` | The business's Fiber node JSON-RPC |
-| `OWNERSHIP_SOURCE` | `ckb` | `ckb` reads the registry cell; `file` reads `OWNERSHIP_FILE` (local development) |
-| `ADMIN_KEY_FILE` | – | Registry admin private key file. Lets the API publish a new split, and gives the registry address |
-| `REGISTRY_ADDRESS` | – | Registry admin address, if the engine should only read (no key) |
-| `REGISTRY_TYPE_ARGS` | – | The registry cell's Type ID args (printed when the registry is created). Pins which cell is the split |
-| `REGISTRY_TYPE_ARGS_FILE` | `<db dir>/registry-type-args` | Read when `REGISTRY_TYPE_ARGS` is unset; the hosted demo writes it on first boot |
+| `FIBER_RPC` (or `BUSINESS_RPC`) | `http://127.0.0.1:8237` | The Fiber node that takes the businesses' payments |
+| `SESSION_SECRET` | generated in the data directory | Signs sign-in sessions |
+| `DEMO_ADMIN_KEY_FILE`, `DEMO_TYPE_ARGS_FILE` | – | Run the public demo business: its admin key, and the file the demo setup writes with its registry's Type ID args and transaction |
+| `DEMO_BUSINESS_NAME` | `Corner Café` | The demo business's name |
 | `CKB_RPC` | public testnet | CKB node RPC with indexer |
 | `CLUE_DB` | `./data/clue.db` | SQLite file |
 | `PORT`, `HOST` | `8787`, `127.0.0.1` | Where the API listens |
 | `ALLOWED_ORIGINS` | localhost | Comma-separated origins allowed by CORS |
 | `MAX_SALE_CKB` | `100` | Largest sale the API accepts |
-| `ADMIN_TOKEN` | – | Required in `x-admin-token` to publish a split or retry a share. Unset: those endpoints are off |
+| `ADMIN_TOKEN` | – | Operator token (`x-admin-token`) for admin actions on the public demo business. Unset: off |
 | `DEMO_CUSTOMER_RPC` | – | A node that pays invoices for the "Pay as demo customer" button. Off unless set |
 | `TRUST_PROXY` | `false` | Use `X-Forwarded-For` for rate limiting (only behind a proxy that sets it) |
 
@@ -33,21 +31,26 @@ npm start
 
 | Method and path | What |
 |---|---|
-| `GET /api/health` | Engine status and the last error, if any |
-| `GET /api/state` | Ownership table, its history, owners' totals, channels, recent sales with their shares |
-| `GET /api/events` | Server-sent events: `change` whenever a sale or share changes |
-| `POST /api/sales` | `{"amount":"4.5","description":"Flat white"}` → a sale with its Fiber invoice |
-| `GET /api/sales/:id` | One sale and its shares |
-| `POST /api/demo/pay/:id` | The demo customer node pays the sale's invoice (only when `DEMO_CUSTOMER_RPC` is set) |
-| `GET /api/ownership/onchain` | The live registry cell: out point, version, owners |
-| `POST /api/ownership` | `{"owners":[{"id","name","pubkey","bps"}]}` → publishes the next version on CKB (admin token) |
-| `POST /api/shares/:id/retry` | Requeue a `failed` or `unknown` share after checking the node (admin token) |
+| `GET /api/health` | Engine status |
+| `POST /api/auth/challenge` | `{"address"}` → a one-time message to sign |
+| `POST /api/auth/verify` | `{"address","message","signature":{"signature","identity","signType"}}` → session token |
+| `GET /api/me` | The signed-in wallet and its businesses |
+| `POST /api/businesses` | `{"name"}` → a new business (signed in) |
+| `GET /api/businesses/:id` | Business details, and whether you can manage it |
+| `GET /api/businesses/:id/registry` | The live split cell: out point, version, owners |
+| `POST /api/businesses/:id/registry` | `{"typeArgs","txHash"}`: register the split cell your wallet published (owner) |
+| `GET /api/businesses/:id/state` | Split, history, owners' totals, recent sales with their shares |
+| `GET /api/businesses/:id/events` | Server-sent events: `change` whenever a sale or share of this business changes |
+| `POST /api/businesses/:id/sales` | `{"amount":"4.5","description":"Flat white"}` → a sale with its Fiber invoice (owner; anyone on the demo) |
+| `GET /api/businesses/:id/sales/:sale` | One sale and its shares |
+| `POST /api/businesses/:id/sales/:sale/demo-pay` | The test customer node pays the invoice (when `DEMO_CUSTOMER_RPC` is set) |
+| `POST /api/businesses/:id/shares/:share/retry` | Requeue a `failed` or `unknown` share after checking the node (owner) |
 
-Amounts are CKB as decimal strings. POST bodies must be `application/json`.
+Amounts are CKB as decimal strings. POST bodies must be `application/json`. Signed-in calls send `authorization: Bearer <token>`.
 
 ## Scripts
 
-- `scripts/publish-ownership.ts <table.json>` creates the registry on CKB testnet (printing its Type ID args), or publishes the next version when `REGISTRY_TYPE_ARGS` is set. Needs `ADMIN_KEY_FILE`.
+- `scripts/publish-ownership.ts <table.json>` creates a registry cell from a key file (printing its Type ID args), or publishes the next version when `REGISTRY_TYPE_ARGS` is set. For operators; users publish from their wallet in the app.
 - `scripts/demo-network.ts` sets up and maintains the hosted demo network (see the design doc).
 
 ## Hosted demo

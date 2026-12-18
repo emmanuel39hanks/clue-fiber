@@ -12,6 +12,7 @@ customer wallet ──invoice payment──▶ business Fiber node ──keysend
                      ownership table: a cell on CKB (read every 5 s)
 ```
 
+- **Businesses and sign-in** (`engine/src/auth.ts`, `engine/src/store.ts`). A user signs a one-time challenge with their CKB wallet; the server verifies it with CCC and issues a 24-hour session bound to the wallet's verified identity. A business belongs to the identity that created it. Only that wallet can take sales, retry shares or register a new split. The demo business is public.
 - **Business Fiber node.** Holds the channels: one inbound from customers (or a public node that routes to them), one outbound to each owner.
 - **Split engine** (`engine/src/engine.ts`). Creates invoices, watches them, and pays each owner. It talks to the node over JSON-RPC (`engine/src/fiber.ts`); the node's RPC is never exposed to browsers.
 - **Store** (`engine/src/store.ts`). SQLite with `synchronous=FULL`. Every sale, every share and every ownership table version the engine has seen.
@@ -29,6 +30,7 @@ Each owner's share of a sale is one row with one of these states:
 
 | State | Meaning |
 |---|---|
+| `held` | The owner has no Fiber node yet; the share waits on the business node and is sent when the owner's key is added to the split |
 | `pending` | Waiting to be sent, or waiting for its next retry |
 | `sending` | Claimed by the engine; the keysend call is about to be made |
 | `inflight` | The node accepted the keysend and returned its payment hash |
@@ -50,17 +52,17 @@ These rules are covered by `engine/test/engine.test.ts`.
 
 ## The ownership registry on CKB
 
-`engine/src/ckb.ts`. The table is one cell with a **Type ID** type script, locked by the business's admin key. Its data is UTF-8 JSON:
+`engine/src/ckb.ts` (engine) and `web/lib/registry.ts` (the browser, which builds and signs the transactions with the user's wallet). Each business's split is one cell with a **Type ID** type script, locked by the wallet that created the business. Its data is UTF-8 JSON:
 
 ```json
-{"app":"clue","schema":1,"business":"<business Fiber node pubkey>","version":2,
- "owners":[{"id":"ama","name":"Ama","pubkey":"02…","bps":5000}, …]}
+{"app":"clue","schema":1,"business":"<business id>","version":2,
+ "owners":[{"id":"ama","name":"Ama","pubkey":"02…"|null,"address":"ckt1…"|null,"bps":5000}, …]}
 ```
 
 - **Why Type ID.** Anyone can create a cell under someone else's lock, so a lock alone cannot prove who wrote a table. The Type ID script allows exactly one live cell per type ID, and the next one can only be created by consuming the current one, which needs the admin key. The engine pins the type ID (`REGISTRY_TYPE_ARGS`), so cells anyone else creates are ignored. This is tested on testnet: a forged "version 999" cell under the admin lock was ignored.
 - **Reading.** The engine finds the live cell by its type script and accepts it only if its transaction is committed, it is locked by the admin lock and its data is a valid record for this business. Reads use their own CKB client, so the engine never sees the admin's own unconfirmed transactions.
 - **Publishing.** The new version must be higher. The transaction consumes the current cell and creates the next one with the same type ID, so the chain keeps the full history. The engine switches to it once the transaction is committed.
-- **Trust.** Anyone can read the table. Only the admin key can change it. Requiring the owners' signatures (multisig) is on the roadmap.
+- **Trust.** Anyone can read the table. Only the business's wallet can change it, and the engine checks the cell is locked by that wallet and names that business. Requiring the owners' signatures (multisig) is on the roadmap.
 
 ## The hosted demo network
 

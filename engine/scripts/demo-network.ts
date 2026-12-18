@@ -3,7 +3,8 @@
 //
 // 1. funds each node (and the registry admin) from the CKB testnet faucet when its balance is low;
 // 2. connects the peers and opens the channels one at a time (parallel opens compete for the same coins);
-// 3. creates the ownership registry on CKB if it does not exist, and saves its type ID for the engine;
+// 3. creates the demo business's ownership registry on CKB if it does not exist, and saves its type ID
+//    and transaction for the engine (DEMO_TYPE_ARGS_FILE);
 // 4. every few minutes, moves test money from the owners back to the demo customer, so the demo never
 //    runs dry. This is demo upkeep only: real owners keep what they are paid.
 //
@@ -35,7 +36,8 @@ const UPKEEP_MS = 120_000;
 
 const DATA_DIR = process.env.DATA_DIR ?? './data';
 const STATE_FILE = `${DATA_DIR}/demo-network.json`;
-const TYPE_ARGS_FILE = `${DATA_DIR}/registry-type-args`;
+const TYPE_ARGS_FILE = process.env.DEMO_TYPE_ARGS_FILE ?? `${DATA_DIR}/demo-registry`;
+const DEMO_BUSINESS_ID = 'demo';
 const FAUCET = process.env.FAUCET_URL ?? 'https://faucet-new.nervos.org';
 
 const log = (msg: string) => console.log(`[demo-network] ${msg}`);
@@ -146,13 +148,14 @@ async function ensureRegistry(signer: ccc.Signer, names: string[], shares: numbe
       id: names[i].toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32) || `owner-${i + 1}`,
       name: names[i],
       pubkey: await node(spec).pubkey(),
+      address: null,
       bps: shares[i],
     })),
   );
   log('creating the ownership registry on CKB');
-  const { typeArgs, txHash } = await CkbRegistry.create(signer, await node(BUSINESS).pubkey(), { version: 1, owners });
+  const { typeArgs, txHash } = await CkbRegistry.create(signer, DEMO_BUSINESS_ID, { version: 1, owners });
   await waitCommitted(signer.client, txHash);
-  await writeFile(TYPE_ARGS_FILE, `${typeArgs}\n`);
+  await writeFile(TYPE_ARGS_FILE, `${typeArgs} ${txHash}\n`);
   log(`ownership registry committed in ${txHash}`);
 }
 
