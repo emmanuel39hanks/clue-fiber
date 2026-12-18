@@ -1,31 +1,27 @@
+import Link from "next/link";
+import { Wordmark } from "./Wordmark";
+
 export default function Footer() {
   return (
-    <footer className="bg-black">
-      <div className="mx-auto flex w-full max-w-[1280px] flex-col items-start justify-between gap-8 px-6 py-10 md:flex-row md:px-[116px]">
-        <div className="flex max-w-[280px] flex-col gap-3">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/white-logo.svg" alt="Clue" className="h-6 w-auto self-start" />
-          <p className="font-display text-lg font-medium leading-tight tracking-[-0.02em] text-white">
-            Every sale, split to every owner in seconds.
-          </p>
+    <footer className="bg-black text-white">
+      <div className="mx-auto w-full max-w-[1280px] px-6 pt-16 md:px-12">
+        <p className="font-display text-[22vw] font-semibold leading-[0.8] tracking-[-0.06em] text-white md:text-[220px]" aria-hidden="true">
+          Clue
+        </p>
+      </div>
+      <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-6 border-t border-white/10 px-6 py-8 text-sm text-white/55 md:flex-row md:items-center md:justify-between md:px-12">
+        <div className="flex flex-col gap-1 md:flex-row md:items-center md:gap-4">
+          <span className="sr-only">
+            <Wordmark />
+          </span>
+          <p>Testnet. Built on Fiber Network and CKB.</p>
+          <p className="text-white/35">Hero video: Pexels</p>
         </div>
-        <nav aria-label="Footer" className="flex flex-col gap-3 text-[13px] text-white">
-          <a href="#how-it-works" className="hover:opacity-70">How it works</a>
-          <a href="#why-fiber" className="hover:opacity-70">Why Fiber</a>
-          <a href="#faq" className="hover:opacity-70">FAQ</a>
+        <nav aria-label="Footer" className="flex gap-6">
+          <Link href="/#how" className="hover:text-white">How it works</Link>
+          <Link href="/app/b/demo" className="hover:text-white">Demo</Link>
+          <Link href="/app" className="hover:text-white">Get started</Link>
         </nav>
-      </div>
-
-      <div className="flex w-full justify-center px-6 py-10 md:px-[116px] md:py-16">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/footer-logo.svg" alt="" className="h-[60px] w-auto md:h-[100px]" />
-      </div>
-
-      <div className="mx-auto w-full max-w-[1280px] px-6 pb-10 md:px-[116px]">
-        <div className="flex flex-col items-center justify-between gap-2 border-t border-white/10 pt-6 text-xs text-white/50 md:flex-row md:text-sm">
-          <p>&copy; 2026 Clue</p>
-          <p>Built on Fiber Network and CKB. Running on testnet.</p>
-        </div>
       </div>
     </footer>
   );

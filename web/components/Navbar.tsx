@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ArrowUpRight } from "./icons";
+import { Wordmark } from "./Wordmark";
 
 const links = [
-  { name: "How it works", href: "#how-it-works" },
-  { name: "Who it's for", href: "#who" },
-  { name: "Why Fiber", href: "#why-fiber" },
-  { name: "FAQ", href: "#faq" },
+  { name: "How it works", href: "/#how" },
+  { name: "Live", href: "/#live" },
+  { name: "Demo", href: "/app/b/demo" },
 ];
 
 export default function Navbar() {
@@ -21,19 +21,18 @@ export default function Navbar() {
         className="relative flex w-full max-w-[1280px] items-center justify-between rounded-[16px] bg-white/[0.06] py-2.5 pl-4 pr-2.5 backdrop-blur-[15px]"
       >
         <Link href="/" aria-label="Clue home">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/white-logo.svg" alt="Clue" className="h-6 w-auto" />
+          <Wordmark />
         </Link>
 
         <div className="hidden items-center gap-8 md:flex">
           {links.map((l) => (
-            <a
+            <Link
               key={l.href}
               href={l.href}
               className="text-sm font-medium text-white transition-opacity hover:opacity-75"
             >
               {l.name}
-            </a>
+            </Link>
           ))}
         </div>
 
@@ -42,7 +41,7 @@ export default function Navbar() {
             href="/app"
             className="hidden items-center gap-1.5 rounded-[10px] bg-white px-4 py-2.5 text-sm font-medium text-black transition-colors hover:bg-white/90 md:flex"
           >
-            Open the app
+            Get started
             <ArrowUpRight color="#000" />
           </Link>
           <button
@@ -65,21 +64,21 @@ export default function Navbar() {
             className="absolute inset-x-2 top-full mt-2 flex flex-col gap-1 rounded-[14px] bg-black/85 p-4 backdrop-blur-xl md:hidden"
           >
             {links.map((l) => (
-              <a
+              <Link
                 key={l.href}
                 href={l.href}
                 onClick={() => setOpen(false)}
                 className="py-2 text-sm font-medium text-white"
               >
                 {l.name}
-              </a>
+              </Link>
             ))}
             <Link
               href="/app"
               onClick={() => setOpen(false)}
               className="mt-2 flex items-center justify-center gap-1.5 rounded-[10px] bg-white px-4 py-3 text-sm font-medium text-black"
             >
-              Open the app
+              Get started
               <ArrowUpRight color="#000" />
             </Link>
           </div>

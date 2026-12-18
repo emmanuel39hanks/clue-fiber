@@ -1,6 +1,6 @@
 "use client";
 
-// Live engine state: fetches /api/state, then refetches on every change event from the engine's SSE stream.
+// Live state of one business: fetches its state, then refetches on every change event from its SSE stream.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { engine, EngineError, type EngineState } from "./engine";
 
@@ -12,7 +12,7 @@ export type LiveState = {
   refresh: () => Promise<void>;
 };
 
-export function useEngineState(): LiveState {
+export function useEngineState(businessId: string): LiveState {
   const [state, setState] = useState<EngineState | null>(null);
   const [error, setError] = useState<EngineError | null>(null);
   const [loading, setLoading] = useState(true);
@@ -30,8 +30,7 @@ export function useEngineState(): LiveState {
     try {
       do {
         again.current = false;
-        const next = await engine.state();
-        setState(next);
+        setState(await engine.state(businessId));
         setError(null);
       } while (again.current);
     } catch (e) {
@@ -40,7 +39,7 @@ export function useEngineState(): LiveState {
       inFlight.current = false;
       setLoading(false);
     }
-  }, []);
+  }, [businessId]);
 
   useEffect(() => {
     let source: EventSource | null = null;
@@ -49,7 +48,11 @@ export function useEngineState(): LiveState {
     let delay = 1000;
 
     const connect = () => {
-      source = new EventSource(engine.eventsUrl());
+      source = new EventSource(engine.eventsUrl(businessId));
+      source.onopen = () => {
+        delay = 1000;
+        setLive(true);
+      };
       source.addEventListener("hello", () => {
         delay = 1000;
         setLive(true);
@@ -66,7 +69,8 @@ export function useEngineState(): LiveState {
       };
     };
 
-    // The first fetch happens when the stream says hello (or fails to connect).
+    // Fetch straight away; the stream then triggers refetches as things change.
+    queueMicrotask(() => void refresh());
     connect();
     // A slow safety poll in case an event is missed.
     const poll = setInterval(() => void refresh(), 15_000);
@@ -76,7 +80,7 @@ export function useEngineState(): LiveState {
       if (retry) clearTimeout(retry);
       clearInterval(poll);
     };
-  }, [refresh]);
+  }, [businessId, refresh]);
 
   return { state, error, loading, live, refresh };
 }

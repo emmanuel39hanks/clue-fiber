@@ -206,10 +206,6 @@ export default function SplitDemo() {
           : ""}
       </p>
 
-      <p className="mt-3 text-xs leading-5 text-white/50">
-        Illustration with testnet CKB amounts. Each share travels as its own
-        Fiber payment.
-      </p>
     </div>
   );
 }

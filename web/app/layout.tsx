@@ -27,11 +27,7 @@ export const metadata: Metadata = {
   title: "Clue: every sale, split to every owner in seconds",
   description,
   icons: {
-    icon: [
-      { url: "/favicon.svg", type: "image/svg+xml" },
-      { url: "/favicon.ico", sizes: "any" },
-    ],
-    apple: "/apple-touch-icon.png",
+    icon: [{ url: "/favicon.svg", type: "image/svg+xml" }],
   },
   openGraph: {
     title: "Clue: every sale, split to every owner in seconds",

@@ -1,15 +1,18 @@
 import type { Metadata } from "next";
-import { AppShell } from "@/components/app/AppShell";
-import { EngineProvider } from "@/components/app/EngineProvider";
+import { Suspense } from "react";
+import { ConsoleFallback, ConsoleShell } from "@/components/app/ConsoleShell";
+import { WalletProvider } from "@/components/app/WalletProvider";
 
 export const metadata: Metadata = {
-  title: "Clue app",
+  title: "Clue console",
 };
 
-export default function AppLayout({ children }: LayoutProps<"/app">) {
+export default function ConsoleLayout({ children }: LayoutProps<"/app">) {
   return (
-    <EngineProvider>
-      <AppShell>{children}</AppShell>
-    </EngineProvider>
+    <WalletProvider>
+      <Suspense fallback={<ConsoleFallback />}>
+        <ConsoleShell>{children}</ConsoleShell>
+      </Suspense>
+    </WalletProvider>
   );
 }

@@ -1,99 +1,92 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { ckb, engine, EngineError, type Sale } from "@/lib/engine";
-import { useEngine } from "./EngineProvider";
+import { engine, EngineError, type Sale } from "@/lib/engine";
+import { ckb, seconds } from "@/lib/format";
+import { splitDuration } from "@/lib/derive";
+import { AdminHint } from "./business";
+import { useBusiness } from "./BusinessProvider";
 import { InvoiceQR } from "./InvoiceQR";
-import { Panel } from "./AppShell";
-import { ShareList } from "./ShareList";
-import { SaleChip } from "./StatusChip";
-
-function elapsed(from: number, to: number) {
-  const s = (to - from) / 1000;
-  return s < 10 ? `${s.toFixed(2)} s` : `${Math.round(s)} s`;
-}
+import { Avatar, Card, SalePill, SharePill, buttonClass, inputClass } from "./ui";
+import { useSession } from "./WalletProvider";
 
 function SaleProgress({ sale }: { sale: Sale }) {
-  const { state } = useEngine();
+  const { businessId, state } = useBusiness();
   const [paying, setPaying] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
   const [payStartedAt, setPayStartedAt] = useState<number | null>(null);
   const [slow, setSlow] = useState(false);
-  const allPaid = sale.shares.length > 0 && sale.shares.every((s) => s.status === "success");
-  const lastSettled = Math.max(...sale.shares.map((s) => s.settledAt ?? 0));
+  const took = splitDuration(sale);
 
-  const payAsCustomer = async () => {
+  const pay = async () => {
     setPaying(true);
     setPayError(null);
     setSlow(false);
     try {
-      const r = await engine.payAsDemoCustomer(sale.id);
-      if (r.status === "Failed") setPayError("The demo customer's payment failed. Try again in a moment.");
+      const r = await engine.demoPay(businessId, sale.id);
+      if (r.status === "Failed") setPayError("The test customer's payment failed. Try again in a moment.");
       else setPayStartedAt(Date.now());
     } catch (e) {
-      if (e instanceof EngineError && e.status === 429) setPayError("Too many demo payments. Wait a minute and try again.");
+      if (e instanceof EngineError && e.status === 429) setPayError("Too many test payments. Wait a minute and try again.");
       else setPayError(e instanceof Error ? e.message : String(e));
     } finally {
       setPaying(false);
     }
   };
 
-  // If the invoice is still unpaid well after the demo payment was sent, say so instead of waiting silently.
   useEffect(() => {
     if (payStartedAt === null || sale.status !== "open") return;
     const t = setTimeout(() => setSlow(true), 15_000);
     return () => clearTimeout(t);
   }, [payStartedAt, sale.status]);
 
+  const owners = state?.table?.owners ?? [];
+
   return (
-    <div className="grid gap-6 md:grid-cols-[260px_1fr]">
+    <div className="grid gap-6 md:grid-cols-[240px_1fr]">
       <div className={sale.status === "open" ? "" : "opacity-40"}>
         <InvoiceQR invoice={sale.invoice} />
       </div>
-      <div className="flex flex-col gap-4">
+      <div className="flex min-w-0 flex-col gap-4">
         <div className="flex flex-wrap items-center gap-3">
-          <p className="font-display text-3xl font-medium tracking-[-0.02em] tabular-nums">{ckb(sale.amount)}</p>
-          <SaleChip status={sale.status} />
+          <p className="text-3xl font-bold text-black tabular-nums">{ckb(sale.amount)}</p>
+          <SalePill status={sale.status} />
         </div>
-        <p className="text-sm text-black/55">{sale.description}</p>
+        <p className="-mt-2 text-sm text-black/50">
+          {sale.description} · sale #{sale.id}
+        </p>
 
         {sale.status === "open" && (
-          <div className="flex flex-col gap-3 rounded-[14px] bg-mist p-4">
-            <p className="text-sm text-black/70">
-              The customer scans this invoice with a Fiber wallet. When it&apos;s paid, each owner&apos;s share goes out straight away.
-            </p>
+          <div className="flex flex-col gap-3 rounded-[16px] border border-accent/20 bg-accent/[0.06] p-4">
+            <p className="text-sm text-black/70">The customer scans this invoice with a Fiber wallet. The moment it&apos;s paid, every owner&apos;s share goes out.</p>
             {state?.engine.demoCustomer && (
               <div className="flex flex-col gap-2">
-                <button
-                  type="button"
-                  onClick={() => void payAsCustomer()}
-                  disabled={paying}
-                  className="self-start rounded-[10px] bg-black px-4 py-2.5 text-sm font-medium text-white hover:bg-black/85 disabled:opacity-50"
-                >
-                  {paying ? "Paying…" : "Pay as demo customer (testnet node)"}
+                <button type="button" onClick={() => void pay()} disabled={paying} className={`${buttonClass.primary} self-start`}>
+                  {paying ? "Paying…" : "Pay with the test customer"}
                 </button>
-                <p className="text-xs text-black/50">
-                  Demo only: a customer node we run on testnet pays the invoice, so the whole flow can be tried from one screen.
-                </p>
-                {payError && <p className="text-sm text-[#a1271b]" role="alert">{payError}</p>}
-                {slow && !payError && (
-                  <p className="text-sm text-[#7a5300]" role="status">
-                    The payment hasn&apos;t arrived yet. Testnet can be slow; if nothing changes, try paying again.
+                <p className="text-xs text-black/45">Testnet only: a customer node we run pays the invoice, so you can try the whole flow from here.</p>
+                {payError && (
+                  <p className="text-sm text-red-500" role="alert">
+                    {payError}
                   </p>
                 )}
+                {slow && !payError && <p className="text-sm text-amber-600">The payment hasn&apos;t arrived yet. Testnet can be slow; if nothing changes, pay again.</p>}
               </div>
             )}
           </div>
         )}
 
         {sale.shares.length > 0 && (
-          <div>
-            <p className="mb-1 text-sm font-medium text-black/70">
-              {allPaid && sale.paidAt
-                ? `Every owner paid ${elapsed(sale.paidAt, lastSettled)} after the sale`
-                : "Sending each owner their share"}
-            </p>
-            <ShareList shares={sale.shares} />
+          <div className="rounded-[16px] border border-black/10">
+            <p className="border-b border-black/10 px-4 py-3 text-sm font-semibold text-black">{took !== null ? `Every owner paid ${seconds(took)} after the sale` : "Paying each owner"}</p>
+            {sale.shares.map((sh) => (
+              <div key={sh.id} className="flex items-center gap-3 border-b border-black/10 px-4 py-2.5 last:border-0">
+                <Avatar name={sh.ownerName} index={Math.max(0, owners.findIndex((o) => o.id === sh.ownerId))} size="sm" />
+                <p className="min-w-0 flex-1 truncate text-sm text-black">{sh.ownerName}</p>
+                <p className="text-sm font-medium text-black tabular-nums">{ckb(sh.amount)}</p>
+                <SharePill status={sh.status} />
+              </div>
+            ))}
           </div>
         )}
       </div>
@@ -102,14 +95,13 @@ function SaleProgress({ sale }: { sale: Sale }) {
 }
 
 export function NewSale() {
-  const { state } = useEngine();
+  const { businessId, state, canSell } = useBusiness();
+  const { signIn } = useSession();
   const [amount, setAmount] = useState("");
   const [description, setDescription] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<Sale | null>(null);
-
-  // Show the live version of the sale once it appears in the engine's state.
   const current = created ? (state?.sales.find((s) => s.id === created.id) ?? created) : null;
 
   const submit = async (e: FormEvent) => {
@@ -117,66 +109,65 @@ export function NewSale() {
     setBusy(true);
     setError(null);
     try {
-      setCreated(await engine.createSale(amount.trim(), description.trim() || "Sale"));
+      setCreated(await engine.createSale(businessId, amount.trim(), description.trim() || "Sale"));
       setAmount("");
       setDescription("");
     } catch (err) {
-      setError(err instanceof EngineError ? err.message : String(err));
+      if (err instanceof EngineError && err.status === 401) {
+        setError("Sign in with your wallet to take payments.");
+        void signIn();
+      } else setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <Panel title="New sale">
+    <Card title="New sale" sub="Create a Fiber invoice. When the customer pays, it's split to every owner.">
       <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-3 sm:flex-row sm:items-end">
-        <label className="flex flex-1 flex-col gap-1.5 text-sm">
-          <span className="text-black/60">Amount</span>
-          <span className="flex items-center rounded-[10px] border border-black/15 bg-white focus-within:border-accent">
+        <label className="flex flex-1 flex-col gap-1.5 text-xs font-medium text-black/60">
+          Amount
+          <span className="relative">
             <input
               required
               inputMode="decimal"
-              pattern="^\d+(\.\d{1,8})?$"
-              placeholder="4.50"
+              pattern="^\d+(\.\d{1,2})?$"
+              placeholder="12.50"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
-              className="w-full rounded-[10px] bg-transparent px-3 py-2.5 tabular-nums outline-none"
+              className={`${inputClass} pr-14 tabular-nums`}
               aria-describedby="amount-hint"
+              disabled={!canSell}
             />
-            <span className="pr-3 text-black/45">CKB</span>
+            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-black/40">CKB</span>
           </span>
         </label>
-        <label className="flex flex-[1.4] flex-col gap-1.5 text-sm">
-          <span className="text-black/60">What was sold</span>
-          <input
-            maxLength={120}
-            placeholder="Flat white"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            className="rounded-[10px] border border-black/15 bg-white px-3 py-2.5 outline-none focus:border-accent"
-          />
+        <label className="flex flex-[1.4] flex-col gap-1.5 text-xs font-medium text-black/60">
+          What was sold
+          <input maxLength={120} placeholder="2 flat whites, 1 croissant" value={description} onChange={(e) => setDescription(e.target.value)} className={inputClass} disabled={!canSell} />
         </label>
-        <button
-          type="submit"
-          disabled={busy || !state?.table}
-          className="rounded-[10px] bg-black px-5 py-2.5 text-sm font-medium text-white hover:bg-black/85 disabled:opacity-50"
-        >
+        <button type="submit" disabled={busy || !state?.table || !canSell} className={buttonClass.primary}>
           {busy ? "Creating…" : "Create invoice"}
         </button>
       </form>
-      <p id="amount-hint" className="mt-2 text-xs text-black/45">
-        Testnet CKB, up to {state?.maxSale ?? "—"} CKB per sale on this demo.
+      <p id="amount-hint" className="mt-2 text-xs text-black/40">
+        Testnet CKB, up to {state?.maxSale ?? "—"} CKB per sale.
       </p>
+      {!canSell && (
+        <div className="mt-2">
+          <AdminHint action="take payments" />
+        </div>
+      )}
       {error && (
-        <p className="mt-3 text-sm text-[#a1271b]" role="alert">
+        <p className="mt-3 text-sm text-red-500" role="alert">
           {error}
         </p>
       )}
       {current && (
-        <div className="mt-6 border-t border-black/[0.06] pt-6" aria-live="polite">
+        <div className="mt-6 border-t border-black/10 pt-6" aria-live="polite">
           <SaleProgress sale={current} />
         </div>
       )}
-    </Panel>
+    </Card>
   );
 }
