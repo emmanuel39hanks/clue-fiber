@@ -1,0 +1,140 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-display: var(--font-bricolage);
+  --font-body: var(--font-google-sans), var(--font-dm-sans), system-ui, sans-serif;
+  --color-accent: #6e98fb;
+  --color-accent-soft: #a9c1fd;
+  --color-navy: #0b3085;
+  --color-mist: #f9f9f9;
+  --color-card: #fafafa;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: var(--font-body);
+}
+
+:focus-visible {
+  outline: 2px solid #6e98fb;
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@keyframes clue-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+@keyframes clue-rise {
+  0% {
+    transform: translateY(6px);
+    opacity: 0;
+  }
+  20% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-6px);
+    opacity: 0;
+  }
+}
+
+.clue-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: clue-pulse 1.2s ease-out infinite;
+}
+
+.clue-rise {
+  animation: clue-rise 1.8s ease-out forwards;
+}
+
+details > summary {
+  list-style: none;
+}
+details > summary::-webkit-details-marker {
+  display: none;
+}
+details[open] .faq-plus {
+  transform: rotate(45deg);
+}
+
+/* App: a share arriving on an owner's screen */
+@keyframes clue-arrive {
+  0% {
+    transform: translateY(14px) scale(0.96);
+    opacity: 0;
+  }
+  15% {
+    transform: translateY(0) scale(1.02);
+    opacity: 1;
+  }
+  25% {
+    transform: scale(1);
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes clue-flash {
+  0% {
+    background-color: rgb(110 152 251 / 0.25);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@keyframes clue-count {
+  0% {
+    transform: translateY(6px);
+    opacity: 0.3;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.clue-arrive {
+  animation: clue-arrive 4s ease-out forwards;
+}
+
+.clue-flash {
+  animation: clue-flash 2.4s ease-out;
+}
+
+.clue-count {
+  animation: clue-count 0.5s ease-out;
+}

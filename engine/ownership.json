@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "owners": [
+    { "id": "ama", "name": "Ama", "pubkey": "02aba57a5a3cb75d1ed1a66ea5565e3677c4d719331d347704bec941536320d050", "bps": 5000 },
+    { "id": "tomas", "name": "Tomas", "pubkey": "0244501044d0ecac1e440c11dbdf3668f36c8f1f75c4246353b99fd276acc9347a", "bps": 3000 },
+    { "id": "lin", "name": "Lin", "pubkey": "032b73c84b5fe87c3b674c421f093ddf9be7558eed953f0b3e2b1037cde78ed14b", "bps": 2000 }
+  ]
+}

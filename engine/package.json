@@ -1,0 +1,17 @@
+{
+  "name": "clue-engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Splits every paid sale to a business's owners over Fiber Network.",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/main.ts",
+    "test": "node --test \"test/*.test.ts\""
+  },
+  "dependencies": {
+    "@ckb-ccc/core": "^1.25.0"
+  }
+}
