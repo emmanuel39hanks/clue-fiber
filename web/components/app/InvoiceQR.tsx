@@ -28,7 +28,7 @@ export function InvoiceQR({ invoice }: { invoice: string }) {
       <div
         className="aspect-square w-full max-w-[240px] rounded-[16px] border border-black/10 bg-white p-3 [&_svg]:h-full [&_svg]:w-full"
         role="img"
-        aria-label="QR code of the Fiber invoice"
+        aria-label="QR code of the payment request"
         // The SVG comes from the qrcode library, built from the invoice string only.
         dangerouslySetInnerHTML={svg ? { __html: svg } : undefined}
       />
@@ -41,7 +41,7 @@ export function InvoiceQR({ invoice }: { invoice: string }) {
           onClick={() => void copy()}
           className="shrink-0 rounded-[8px] bg-white px-3 py-1.5 text-xs font-medium shadow-[0_0_0_1px_rgba(0,0,0,0.08)] hover:bg-black/[0.02]"
         >
-          {copied ? "Copied" : "Copy invoice"}
+          {copied ? "Copied" : "Copy request"}
         </button>
       </div>
     </div>

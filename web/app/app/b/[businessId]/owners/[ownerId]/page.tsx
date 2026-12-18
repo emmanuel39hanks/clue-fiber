@@ -62,7 +62,7 @@ function OwnerLive({ state, ownerId }: { state: EngineState; ownerId: string }) 
             <Avatar name={name} index={Math.max(index, 0)} size="lg" />
             <div className="min-w-0">
               <p className="truncate text-lg font-semibold">{name}</p>
-              {owner && <p className="text-xs text-white/50">{percent(owner.bps)} of every sale</p>}
+              {owner && <p className="text-xs text-white/50">{percent(owner.bps)} of every payment</p>}
             </div>
           </div>
           <p className="mt-8 text-xs text-white/50">Paid so far</p>
@@ -96,9 +96,9 @@ function OwnerLive({ state, ownerId }: { state: EngineState; ownerId: string }) 
         </Card>
       </div>
 
-      <Card title="Incoming" sub="Updates live as sales are paid">
+      <Card title="Incoming" sub="Updates live as payments arrive">
         {items.length === 0 ? (
-          <EmptyState title="No payouts yet. They land here the moment a sale is paid." />
+          <EmptyState title="No payouts yet. They land here the moment a payment arrives." />
         ) : (
           items.map((p) => (
             <div key={p.share.id} className={`flex items-center gap-3 border-b border-black/10 py-3 last:border-0 ${fresh?.share.id === p.share.id ? "clue-flash" : ""}`}>

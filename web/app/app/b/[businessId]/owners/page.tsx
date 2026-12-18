@@ -16,7 +16,7 @@ export default function OwnersPage() {
         const owners = state.table?.owners ?? [];
         return (
           <>
-            <PageHeader title="Owners" sub="Who gets a share of every sale, and what each has been paid." />
+            <PageHeader title="Owners" sub="Who gets a share of every payment, and what each has been paid." />
             {owners.length === 0 ? (
               <Card>
                 <EmptyState title="No split published yet" />

@@ -81,7 +81,7 @@ export function SalesTable({ sales, limit }: { sales: Sale[]; limit?: number }) 
   return (
     <div>
       <div className="hidden grid-cols-[2fr_1fr_0.7fr_2fr_0.9fr] gap-3 border-b border-black/10 px-3 pb-3 md:grid">
-        {["Sale", "Amount", "Split", "Owners", "Status"].map((h, i) => (
+        {["Payment", "Amount", "Split", "Owners", "Status"].map((h, i) => (
           <p key={h} className={`text-[10px] uppercase tracking-wider text-black/40 ${i === 1 || i === 4 ? "text-right" : ""}`}>
             {h}
           </p>
@@ -140,7 +140,7 @@ export function OwnersCard({ state, businessId }: { state: EngineState; business
                 <Avatar name={o.name} index={i} size="sm" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-black">{o.name}</p>
-                  <p className="text-[10px] text-black/40">{percent(o.bps)} of every sale</p>
+                  <p className="text-[10px] text-black/40">{percent(o.bps)} of every payment</p>
                 </div>
                 <MiniSparkline data={ownerAmounts(state, o.id)} width={56} height={18} />
                 <p className="w-[84px] text-right text-xs font-semibold text-emerald-600 tabular-nums">{ckb(t?.paid ?? "0")}</p>

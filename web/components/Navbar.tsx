@@ -2,86 +2,70 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowUpRight } from "./icons";
 import { Wordmark } from "./Wordmark";
 
 const links = [
   { name: "How it works", href: "/#how" },
   { name: "Live", href: "/#live" },
-  { name: "Demo", href: "/app/b/demo" },
+  { name: "FAQ", href: "/#faq" },
 ];
 
+/** A narrow floating pill. Links collapse into a menu on small screens. */
 export default function Navbar() {
   const [open, setOpen] = useState(false);
 
   return (
-    <header className="absolute inset-x-0 top-0 z-50 flex justify-center px-4 pt-4 md:px-6 md:pt-6">
+    <header className="fixed inset-x-0 top-3 z-50 flex justify-center px-4">
       <nav
         aria-label="Main"
-        className="relative flex w-full max-w-[1280px] items-center justify-between rounded-[16px] bg-white/[0.06] py-2.5 pl-4 pr-2.5 backdrop-blur-[15px]"
+        className="relative w-full max-w-[620px] rounded-full border border-black/[0.08] bg-white/70 py-2 pl-5 pr-2 shadow-[0_10px_30px_-14px_rgba(30,30,90,0.3)] backdrop-blur-xl"
       >
-        <Link href="/" aria-label="Clue home">
-          <Wordmark />
-        </Link>
-
-        <div className="hidden items-center gap-8 md:flex">
-          {links.map((l) => (
-            <Link
-              key={l.href}
-              href={l.href}
-              className="text-sm font-medium text-white transition-opacity hover:opacity-75"
-            >
-              {l.name}
-            </Link>
-          ))}
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Link
-            href="/app"
-            className="hidden items-center gap-1.5 rounded-[10px] bg-white px-4 py-2.5 text-sm font-medium text-black transition-colors hover:bg-white/90 md:flex"
-          >
-            Get started
-            <ArrowUpRight color="#000" />
+        <div className="flex items-center justify-between gap-4">
+          <Link href="/" aria-label="Clue home">
+            <Wordmark tone="dark" className="text-[22px]" />
           </Link>
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-controls="mobile-menu"
-            aria-label={open ? "Close menu" : "Open menu"}
-            onClick={() => setOpen((v) => !v)}
-            className="flex items-center rounded-lg border border-white/20 p-2 md:hidden"
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-              {open ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 6h16M4 12h16M4 18h16" />}
-            </svg>
-          </button>
-        </div>
-
-        {open && (
-          <div
-            id="mobile-menu"
-            className="absolute inset-x-2 top-full mt-2 flex flex-col gap-1 rounded-[14px] bg-black/85 p-4 backdrop-blur-xl md:hidden"
-          >
+          <ul className="hidden items-center gap-6 md:flex">
             {links.map((l) => (
-              <Link
-                key={l.href}
-                href={l.href}
-                onClick={() => setOpen(false)}
-                className="py-2 text-sm font-medium text-white"
-              >
-                {l.name}
-              </Link>
+              <li key={l.href}>
+                <Link href={l.href} className="text-sm font-medium text-black/70 transition-colors hover:text-black">
+                  {l.name}
+                </Link>
+              </li>
             ))}
-            <Link
-              href="/app"
-              onClick={() => setOpen(false)}
-              className="mt-2 flex items-center justify-center gap-1.5 rounded-[10px] bg-white px-4 py-3 text-sm font-medium text-black"
-            >
+          </ul>
+          <div className="flex items-center gap-1.5">
+            <Link href="/app" className="rounded-full bg-black px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-black/80">
               Get started
-              <ArrowUpRight color="#000" />
             </Link>
+            <button
+              type="button"
+              aria-label={open ? "Close menu" : "Open menu"}
+              aria-expanded={open}
+              aria-controls="mobile-menu"
+              onClick={() => setOpen((v) => !v)}
+              className="flex h-9 w-9 items-center justify-center rounded-full text-black md:hidden"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                {open ? <path d="M6 6l12 12M18 6 6 18" /> : <path d="M4 8h16M4 16h16" />}
+              </svg>
+            </button>
           </div>
+        </div>
+        {open && (
+          <ul id="mobile-menu" className="absolute inset-x-0 top-full mt-2 flex flex-col rounded-3xl border border-black/[0.08] bg-white p-3 shadow-[0_20px_40px_-20px_rgba(30,30,90,0.3)] md:hidden">
+            {links.map((l) => (
+              <li key={l.href}>
+                <Link href={l.href} onClick={() => setOpen(false)} className="block rounded-2xl px-4 py-3 text-sm font-medium text-black/80 hover:bg-[#f5f6f8]">
+                  {l.name}
+                </Link>
+              </li>
+            ))}
+            <li>
+              <Link href="/app/b/demo" onClick={() => setOpen(false)} className="block rounded-2xl px-4 py-3 text-sm font-medium text-black/80 hover:bg-[#f5f6f8]">
+                Try the demo
+              </Link>
+            </li>
+          </ul>
         )}
       </nav>
     </header>

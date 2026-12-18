@@ -1,13 +1,3 @@
-type IconProps = { color?: string; size?: number };
-
-export function ArrowUpRight({ color = "#000", size = 14 }: IconProps) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 14 14" fill="none" stroke={color} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M3.5 10.5L10.5 3.5M10.5 3.5H4.5M10.5 3.5V9.5" />
-    </svg>
-  );
-}
-
 const stroke = {
   fill: "none",
   stroke: "#6E98FB",
@@ -16,41 +6,41 @@ const stroke = {
   strokeLinejoin: "round" as const,
 };
 
-export function CupIcon() {
+export function HomeIcon() {
   return (
     <svg width="26" height="26" viewBox="0 0 24 24" {...stroke} aria-hidden="true">
-      <path d="M17 8h1a4 4 0 1 1 0 8h-1" />
-      <path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z" />
-      <path d="M6 2v2M10 2v2M14 2v2" />
+      <path d="m3 11 9-8 9 8" />
+      <path d="M5 10v10h14V10" />
+      <path d="M10 20v-6h4v6" />
     </svg>
   );
 }
 
-export function MusicIcon() {
+export function KeyIcon() {
   return (
     <svg width="26" height="26" viewBox="0 0 24 24" {...stroke} aria-hidden="true">
-      <path d="M9 18V5l12-2v13" />
-      <circle cx="6" cy="18" r="3" />
-      <circle cx="18" cy="16" r="3" />
+      <circle cx="8" cy="15" r="4" />
+      <path d="m11 12 9-9" />
+      <path d="m16 7 3 3" />
     </svg>
   );
 }
 
-export function VideoIcon() {
+export function BuildingIcon() {
   return (
     <svg width="26" height="26" viewBox="0 0 24 24" {...stroke} aria-hidden="true">
-      <path d="m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 11" />
-      <rect x="2" y="6" width="14" height="12" rx="2" />
+      <rect x="5" y="3" width="14" height="18" rx="1.5" />
+      <path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2" />
     </svg>
   );
 }
 
-export function BagIcon() {
+export function UsersIcon() {
   return (
     <svg width="26" height="26" viewBox="0 0 24 24" {...stroke} aria-hidden="true">
-      <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
-      <path d="M3 6h18" />
-      <path d="M16 10a4 4 0 0 1-8 0" />
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6" />
+      <path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.4c2.2.6 3.5 2.6 3.5 5.6" />
     </svg>
   );
 }

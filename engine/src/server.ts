@@ -289,7 +289,7 @@ export function startServer(engine: Engine, opts: ServerOptions) {
 
         if (req.method === 'POST' && sub === '/sales') {
           if (!b.is_public) requireAdmin(req, b);
-          if (!saleLimit.take(clientOf(req))) throw new HttpError(429, 'too many new sales; wait a minute and try again');
+          if (!saleLimit.take(clientOf(req))) throw new HttpError(429, 'too many new payment requests; wait a minute and try again');
           const body = await readJson(req);
           if (typeof body.amount !== 'string') throw new HttpError(400, 'amount must be a string such as "12.5"');
           let amount: bigint;
@@ -299,9 +299,9 @@ export function startServer(engine: Engine, opts: ServerOptions) {
             throw new HttpError(400, (e as Error).message);
           }
           if (amount <= 0n) throw new HttpError(400, 'amount must be more than zero');
-          if (amount > opts.maxSale) throw new HttpError(400, `sales are capped at ${formatCkb(opts.maxSale)} CKB on testnet`);
+          if (amount > opts.maxSale) throw new HttpError(400, `payments are capped at ${formatCkb(opts.maxSale)} CKB on testnet`);
           if (!store.latestTable(b.id)) throw new HttpError(409, 'the split has not been confirmed on CKB yet');
-          const description = typeof body.description === 'string' && body.description.trim() ? body.description.trim().slice(0, 120) : 'Sale';
+          const description = typeof body.description === 'string' && body.description.trim() ? body.description.trim().slice(0, 120) : 'Payment';
           return send(201, saleView(await engine.createSale(b.id, amount, description)));
         }
 
@@ -314,7 +314,7 @@ export function startServer(engine: Engine, opts: ServerOptions) {
             if (!opts.demoCustomer) throw new HttpError(404, 'the test customer wallet is not enabled');
             await readJson(req);
             if (!payLimit.take(clientOf(req))) throw new HttpError(429, 'too many test payments; wait a minute and try again');
-            if (sale.status !== 'open') throw new HttpError(409, `the sale is already ${sale.status}`);
+            if (sale.status !== 'open') throw new HttpError(409, `this payment request is already ${sale.status}`);
             const r = await opts.demoCustomer.payInvoice(sale.invoice);
             return send(202, { paymentHash: r.paymentHash, status: r.status });
           }

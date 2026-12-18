@@ -51,6 +51,16 @@ export function PaidChart({ data, width = 900, height = 300, color = "#6E98FB" }
   const grid = [0, 1, 2, 3, 4].map((i) => ({ y: PAD.top + h - (i / 4) * h, label: formatCkb((max * i) / 4, false) }));
   const xIdx = data.length <= 5 ? data.map((_, i) => i) : [0, 1, 2, 3, 4].map((i) => Math.round((i / 4) * (data.length - 1)));
 
+  // Time labels: skip repeats and labels that would touch, and keep the edge labels inside the chart.
+  const xTicks: { i: number; x: number; label: string; anchor: "start" | "middle" | "end" }[] = [];
+  for (const i of xIdx) {
+    const x = pts[i]!.x;
+    const label = time(data[i]!.at);
+    const prev = xTicks[xTicks.length - 1];
+    if (prev && (prev.label === label || x - prev.x < 110)) continue;
+    xTicks.push({ i, x, label, anchor: x > width - 70 ? "end" : x < PAD.left + 40 ? "start" : "middle" });
+  }
+
   const onMove = (e: MouseEvent<SVGSVGElement>) => {
     if (!svgRef.current || pts.length === 0) return;
     const rect = svgRef.current.getBoundingClientRect();
@@ -89,9 +99,9 @@ export function PaidChart({ data, width = 900, height = 300, color = "#6E98FB" }
           </text>
         </g>
       ))}
-      {xIdx.map((i) => (
-        <text key={i} x={pts[i]!.x} y={height - 10} textAnchor="middle" fontSize="11" fill="rgba(0,0,0,0.4)">
-          {time(data[i]!.at)}
+      {xTicks.map((t) => (
+        <text key={t.i} x={t.x} y={height - 10} textAnchor={t.anchor} fontSize="11" fill="rgba(0,0,0,0.4)">
+          {t.label}
         </text>
       ))}
       <path d={area} fill="url(#paid-area)" />

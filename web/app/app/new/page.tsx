@@ -114,7 +114,7 @@ export default function NewBusinessPage() {
         <Card title="Name your business">
           <label className="flex max-w-[460px] flex-col gap-1.5 text-xs font-medium text-black/60">
             Business name
-            <input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="Northside Bakery" className={inputClass} />
+            <input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="Maple Court" className={inputClass} />
           </label>
           <p className="mt-2 text-xs text-black/40">
             You&apos;ll be the admin, signing from <span className="font-mono">{truncate(address, 10, 6)}</span>.
@@ -128,7 +128,7 @@ export default function NewBusinessPage() {
       )}
 
       {step === 1 && (
-        <Card title="Owners and shares" sub="Each owner is paid their share of every sale. Shares must add up to 100%.">
+        <Card title="Owners and shares" sub="Each owner is paid their share of every payment. Shares must add up to 100%.">
           <OwnersEditor rows={rows} onChange={setRows} />
           {errors.length > 0 && rows.length > 0 && (
             <ul className="mt-4 list-disc pl-5 text-xs text-red-500" aria-live="polite">

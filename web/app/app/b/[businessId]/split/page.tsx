@@ -51,7 +51,7 @@ function Editor({ state }: { state: EngineState }) {
   };
 
   return (
-    <Card title="Change the split" sub="Publishes a new version from your wallet. It applies to sales paid after it confirms on CKB.">
+    <Card title="Change the split" sub="Publishes a new version from your wallet. It applies to payments received after it confirms on CKB.">
       <OwnersEditor rows={rows} onChange={setRows} disabled={!isAdmin || busy} />
       {isAdmin && errors.length > 0 && (
         <ul className="mt-4 list-disc pl-5 text-xs text-red-500" aria-live="polite">

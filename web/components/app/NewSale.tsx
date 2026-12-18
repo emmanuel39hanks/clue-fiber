@@ -24,7 +24,7 @@ function SaleProgress({ sale }: { sale: Sale }) {
     setSlow(false);
     try {
       const r = await engine.demoPay(businessId, sale.id);
-      if (r.status === "Failed") setPayError("The test customer's payment failed. Try again in a moment.");
+      if (r.status === "Failed") setPayError("The test payment failed. Try again in a moment.");
       else setPayStartedAt(Date.now());
     } catch (e) {
       if (e instanceof EngineError && e.status === 429) setPayError("Too many test payments. Wait a minute and try again.");
@@ -53,18 +53,18 @@ function SaleProgress({ sale }: { sale: Sale }) {
           <SalePill status={sale.status} />
         </div>
         <p className="-mt-2 text-sm text-black/50">
-          {sale.description} · sale #{sale.id}
+          {sale.description} · payment #{sale.id}
         </p>
 
         {sale.status === "open" && (
           <div className="flex flex-col gap-3 rounded-[16px] border border-accent/20 bg-accent/[0.06] p-4">
-            <p className="text-sm text-black/70">The customer scans this invoice with a Fiber wallet. The moment it&apos;s paid, every owner&apos;s share goes out.</p>
+            <p className="text-sm text-black/70">The payer scans this request with a Fiber wallet. The moment it&apos;s paid, every owner&apos;s share goes out.</p>
             {state?.engine.demoCustomer && (
               <div className="flex flex-col gap-2">
                 <button type="button" onClick={() => void pay()} disabled={paying} className={`${buttonClass.primary} self-start`}>
-                  {paying ? "Paying…" : "Pay with the test customer"}
+                  {paying ? "Paying…" : "Pay as test customer"}
                 </button>
-                <p className="text-xs text-black/45">Testnet only: a customer node we run pays the invoice, so you can try the whole flow from here.</p>
+                <p className="text-xs text-black/45">A test tenant we run pays this request, so you can try the whole flow from here. Testnet only.</p>
                 {payError && (
                   <p className="text-sm text-red-500" role="alert">
                     {payError}
@@ -78,7 +78,7 @@ function SaleProgress({ sale }: { sale: Sale }) {
 
         {sale.shares.length > 0 && (
           <div className="rounded-[16px] border border-black/10">
-            <p className="border-b border-black/10 px-4 py-3 text-sm font-semibold text-black">{took !== null ? `Every owner paid ${seconds(took)} after the sale` : "Paying each owner"}</p>
+            <p className="border-b border-black/10 px-4 py-3 text-sm font-semibold text-black">{took !== null ? `Every owner paid ${seconds(took)} after the payment arrived` : "Paying each owner"}</p>
             {sale.shares.map((sh) => (
               <div key={sh.id} className="flex items-center gap-3 border-b border-black/10 px-4 py-2.5 last:border-0">
                 <Avatar name={sh.ownerName} index={Math.max(0, owners.findIndex((o) => o.id === sh.ownerId))} size="sm" />
@@ -109,7 +109,7 @@ export function NewSale() {
     setBusy(true);
     setError(null);
     try {
-      setCreated(await engine.createSale(businessId, amount.trim(), description.trim() || "Sale"));
+      setCreated(await engine.createSale(businessId, amount.trim(), description.trim() || "Payment"));
       setAmount("");
       setDescription("");
     } catch (err) {
@@ -123,7 +123,7 @@ export function NewSale() {
   };
 
   return (
-    <Card title="New sale" sub="Create a Fiber invoice. When the customer pays, it's split to every owner.">
+    <Card title="New payment" sub="Create a payment request. When the payer pays, it's split to every owner.">
       <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <label className="flex flex-1 flex-col gap-1.5 text-xs font-medium text-black/60">
           Amount
@@ -143,15 +143,15 @@ export function NewSale() {
           </span>
         </label>
         <label className="flex flex-[1.4] flex-col gap-1.5 text-xs font-medium text-black/60">
-          What was sold
-          <input maxLength={120} placeholder="2 flat whites, 1 croissant" value={description} onChange={(e) => setDescription(e.target.value)} className={inputClass} disabled={!canSell} />
+          What is it for
+          <input maxLength={120} placeholder="Unit 2A, December rent" value={description} onChange={(e) => setDescription(e.target.value)} className={inputClass} disabled={!canSell} />
         </label>
         <button type="submit" disabled={busy || !state?.table || !canSell} className={buttonClass.primary}>
-          {busy ? "Creating…" : "Create invoice"}
+          {busy ? "Creating…" : "Create payment request"}
         </button>
       </form>
       <p id="amount-hint" className="mt-2 text-xs text-black/40">
-        Testnet CKB, up to {state?.maxSale ?? "—"} CKB per sale.
+        Testnet CKB, up to {state?.maxSale ?? "—"} CKB per payment.
       </p>
       {!canSell && (
         <div className="mt-2">

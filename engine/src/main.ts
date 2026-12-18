@@ -81,7 +81,7 @@ async function ensureDemoBusiness() {
   if (!demoKeyFile || !demoTypeArgsFile) return;
   if (!store.business('demo')) {
     const signer = await loadSigner(reader, demoKeyFile);
-    store.createBusiness({ id: 'demo', name: env('DEMO_BUSINESS_NAME', 'Corner Café'), adminAddress: await signer.getRecommendedAddress(), adminIdentity: 'operator', isPublic: true, now: Date.now() });
+    store.createBusiness({ id: 'demo', name: env('DEMO_BUSINESS_NAME', 'Maple Court'), adminAddress: await signer.getRecommendedAddress(), adminIdentity: 'operator', isPublic: true, now: Date.now() });
   }
   const demo = store.business('demo')!;
   if (!demo.registry_type_args && existsSync(demoTypeArgsFile)) {

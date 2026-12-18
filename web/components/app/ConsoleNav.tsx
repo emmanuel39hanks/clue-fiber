@@ -67,7 +67,7 @@ export function useNavItems(): NavItem[] {
   const base = `/app/b/${encodeURIComponent(id)}`;
   return [
     { label: "Dashboard", href: base, icon: ICONS.dashboard, exact: true },
-    { label: "Sales", href: `${base}/sales`, icon: ICONS.sales },
+    { label: "Payments", href: `${base}/sales`, icon: ICONS.sales },
     { label: "Owners", href: `${base}/owners`, icon: ICONS.owners },
     { label: "Split", href: `${base}/split`, icon: ICONS.split },
     { label: "Activity", href: `${base}/activity`, icon: ICONS.activity },
@@ -104,10 +104,10 @@ function BusinessSwitcher() {
     };
   }, []);
 
-  const name = biz ? (biz.business?.name ?? (biz.isDemo ? "Corner Café" : "Loading…")) : "Choose a business";
+  const name = biz ? (biz.business?.name ?? (biz.isDemo ? "Maple Court" : "Loading…")) : "Choose a business";
   const options = [
     ...(me?.businesses ?? []).map((b) => ({ id: b.id, name: b.name, note: b.status === "active" ? "Admin" : "Setting up" })),
-    { id: DEMO_BUSINESS_ID, name: "Corner Café", note: "Public demo" },
+    { id: DEMO_BUSINESS_ID, name: "Maple Court", note: "Public demo" },
   ];
 
   return (

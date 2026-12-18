@@ -17,7 +17,7 @@ npm start
 | `FIBER_RPC` (or `BUSINESS_RPC`) | `http://127.0.0.1:8237` | The Fiber node that takes the businesses' payments |
 | `SESSION_SECRET` | generated in the data directory | Signs sign-in sessions |
 | `DEMO_ADMIN_KEY_FILE`, `DEMO_TYPE_ARGS_FILE` | – | Run the public demo business: its admin key, and the file the demo setup writes with its registry's Type ID args and transaction |
-| `DEMO_BUSINESS_NAME` | `Corner Café` | The demo business's name |
+| `DEMO_BUSINESS_NAME` | `Maple Court` | The demo business's name |
 | `CKB_RPC` | public testnet | CKB node RPC with indexer |
 | `CLUE_DB` | `./data/clue.db` | SQLite file |
 | `PORT`, `HOST` | `8787`, `127.0.0.1` | Where the API listens |
@@ -46,7 +46,7 @@ npm start
 | `POST /api/businesses/:id/sales/:sale/demo-pay` | The test customer node pays the invoice (when `DEMO_CUSTOMER_RPC` is set) |
 | `POST /api/businesses/:id/shares/:share/retry` | Requeue a `failed` or `unknown` share after checking the node (owner) |
 
-Amounts are CKB as decimal strings. POST bodies must be `application/json`. Signed-in calls send `authorization: Bearer <token>`.
+In the app a "sale" is shown as a **payment** (money received by the business, such as rent); the API and database keep the name `sale`. Amounts are CKB as decimal strings. POST bodies must be `application/json`. Signed-in calls send `authorization: Bearer <token>`.
 
 ## Scripts
 

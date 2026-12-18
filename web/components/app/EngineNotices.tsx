@@ -24,9 +24,9 @@ export function EngineNotices({ state }: { state: EngineState }) {
     <div className="flex flex-col gap-3">
       {tableError &&
         (state.table ? (
-          <Banner title="The split on CKB couldn't be refreshed" body={`Sales keep using version ${state.table.version} until it can be read again. ${tableError}`} />
+          <Banner title="The split on CKB couldn't be refreshed" body={`Payments keep using version ${state.table.version} until it can be read again. ${tableError}`} />
         ) : (
-          <Banner title="Sales start once the split is confirmed on CKB" body={`The engine needs the ownership record on CKB to know who gets what. ${tableError}`} />
+          <Banner title="Payments can start once the split is confirmed on CKB" body={`The engine needs the ownership record on CKB to know who gets what. ${tableError}`} />
         ))}
       {lastError && <Banner title="The payment node reported a problem" body={lastError} />}
     </div>

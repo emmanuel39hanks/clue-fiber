@@ -48,7 +48,8 @@ for spec in "customer 8227 8228" "business 8237 8238" "owner1 8247 8248" "owner2
 done
 
 export ADMIN_KEY_FILE="$DATA/registry.key"
-export CLUE_DB="$DATA/clue-v2.db"
+export CLUE_DB="$DATA/clue-v3.db"
+export DEMO_BUSINESS_NAME="${DEMO_BUSINESS_NAME:-Maple Court}"
 export DEMO_ADMIN_KEY_FILE="$DATA/registry.key"
 export DEMO_TYPE_ARGS_FILE="$DATA/demo-registry"
 

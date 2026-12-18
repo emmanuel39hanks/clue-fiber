@@ -8,7 +8,7 @@ import type { SaleStatus } from "@/lib/engine";
 
 type Tab = "all" | "open" | "paid" | "expired";
 
-export default function SalesPage() {
+export default function PaymentsPage() {
   const [tab, setTab] = useState<Tab>("all");
   return (
     <BusinessGate>
@@ -18,10 +18,10 @@ export default function SalesPage() {
           tab === "all" ? state.sales : state.sales.filter((s) => (tab === "expired" ? s.status === "expired" || s.status === "cancelled" : s.status === tab));
         return (
           <>
-            <PageHeader title="Sales" sub="Take a payment over Fiber and watch it split to every owner." />
+            <PageHeader title="Payments" sub="Receive a payment over Fiber and watch it split to every owner." />
             <NewSale />
             <Tabs
-              label="Filter sales"
+              label="Filter payments"
               active={tab}
               onChange={setTab}
               tabs={[
@@ -31,7 +31,7 @@ export default function SalesPage() {
                 { key: "expired", label: "Expired", count: count(["expired", "cancelled"]) },
               ]}
             />
-            <Card>{filtered.length === 0 ? <EmptyState title={tab === "all" ? "No sales yet. Create your first one above." : "No sales here."} /> : <SalesTable sales={filtered} />}</Card>
+            <Card>{filtered.length === 0 ? <EmptyState title={tab === "all" ? "No payments yet. Create your first payment request above." : "No payments here."} /> : <SalesTable sales={filtered} />}</Card>
           </>
         );
       }}

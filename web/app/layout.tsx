@@ -1,5 +1,6 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, DM_Sans, Google_Sans_Flex } from "next/font/google";
+import { SITE_NAME, SITE_URL, description, title } from "@/lib/site";
 import "./globals.css";
 
 const dmSans = DM_Sans({
@@ -20,29 +21,26 @@ const googleSans = Google_Sans_Flex({
   weight: ["400", "500", "600"],
 });
 
-const description =
-  "Clue pays a business's co-owners their share of every sale within seconds. The customer pays one Fiber invoice; the business's node splits it by the ownership table recorded on CKB.";
-
 export const metadata: Metadata = {
-  title: "Clue: every sale, split to every owner in seconds",
+  metadataBase: new URL(SITE_URL),
+  title: { default: title, template: `%s · ${SITE_NAME}` },
   description,
-  icons: {
-    icon: [{ url: "/favicon.svg", type: "image/svg+xml" }],
-  },
-  openGraph: {
-    title: "Clue: every sale, split to every owner in seconds",
-    description,
-    siteName: "Clue",
-    type: "website",
-  },
+  applicationName: SITE_NAME,
+  keywords: ["shared ownership", "split payments", "co-owners", "business partners", "instant payouts", "revenue split", "Fiber Network", "CKB"],
+  authors: [{ name: SITE_NAME, url: SITE_URL }],
+  openGraph: { title, description, siteName: SITE_NAME, url: SITE_URL, type: "website", locale: "en_US" },
+  twitter: { card: "summary_large_image", title, description },
+  robots: { index: true, follow: true },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#ffffff",
+  colorScheme: "light",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="en"
-      className={`${dmSans.variable} ${bricolage.variable} ${googleSans.variable} antialiased`}
-    >
+    <html lang="en" className={`${dmSans.variable} ${bricolage.variable} ${googleSans.variable} antialiased`}>
       <body className="min-h-full bg-white font-body text-black">{children}</body>
     </html>
   );

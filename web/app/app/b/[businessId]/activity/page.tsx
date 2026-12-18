@@ -48,7 +48,7 @@ export default function ActivityPage() {
             />
             <Card>
               {shown.length === 0 ? (
-                <EmptyState title={tab === "all" ? "No payouts yet. They appear the moment a sale is paid." : "Nothing here."} />
+                <EmptyState title={tab === "all" ? "No payouts yet. They appear the moment a payment arrives." : "Nothing here."} />
               ) : (
                 shown.map((p) => (
                   <div key={p.share.id} className="flex items-center gap-3 border-b border-black/10 py-3.5 last:border-0 md:gap-4">

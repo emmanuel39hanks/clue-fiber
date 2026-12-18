@@ -4,7 +4,7 @@ import { ConsoleFallback, ConsoleShell } from "@/components/app/ConsoleShell";
 import { WalletProvider } from "@/components/app/WalletProvider";
 
 export const metadata: Metadata = {
-  title: "Clue console",
+  title: "Console",
 };
 
 export default function ConsoleLayout({ children }: LayoutProps<"/app">) {

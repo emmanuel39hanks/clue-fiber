@@ -14,8 +14,8 @@ function DemoCard() {
     >
       <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-black text-sm font-semibold text-white">CC</span>
       <div className="min-w-0 flex-1">
-        <p className="text-base font-semibold text-black">Corner Café</p>
-        <p className="text-xs text-black/50">Public demo business with three owners. Take a test sale and watch it split.</p>
+        <p className="text-base font-semibold text-black">Maple Court</p>
+        <p className="text-xs text-black/50">Public demo: a building with three owners. Make a test payment and watch the rent split.</p>
       </div>
       <span className="text-sm font-medium text-accent">Open</span>
     </Link>
